@@ -17,29 +17,59 @@ minutes of agent time and 13 agents. Nobody wrote any of its code by hand.
 |---|---|---|---|---|---|---|
 | 3 | 43 min (77 min wall clock) | 13 (3 / 5 / 5) | 164 | 60 | 7 | $5.11 |
 
+### How a goal flows
+
+```mermaid
+flowchart TD
+    U(["👤 <b>You</b><br/>a goal + a budget<br/><small>dashboard · CLI · schedule</small>"])
+
+    subgraph TEAM["🧑‍💼 Agent team"]
+        direction LR
+        M["<b>Manager</b> · Opus<br/>plans + delegates,<br/><i>never writes files</i>"]
+        S["<b>Seniors</b> · Sonnet<br/>build, test, shell, web"]
+        J["<b>Juniors</b> · Haiku<br/>narrow, well-defined tasks"]
+        M --> S --> J
+    end
+
+    subgraph KERNEL["⚙️ Kernel: every action is a checked syscall"]
+        direction LR
+        K1["permission<br/>check per role"] ~~~ K2["budget cap<br/>per goal"] ~~~ K3["audit log<br/>tokens + cost"] ~~~ K4["sandboxed<br/>shell + browser"] ~~~ K5[("memory +<br/>lessons")]
+    end
+
+    subgraph COUNCIL["🎩 Six Thinking Hats council"]
+        direction LR
+        H["<b>5 critics in parallel</b><br/>⚪ facts · 🔴 intuition<br/>⚫ risks · 🟡 value<br/>🟢 alternatives"] --> BL{"🔵 <b>Blue</b> · Opus<br/>verdict"}
+    end
+
+    U --> TEAM
+    TEAM <-.->|syscalls| KERNEL
+    TEAM ==>|"report + evidence"| COUNCIL
+    BL -->|"revise: feedback to the same worker"| TEAM
+    BL ==>|approve| OUT(["📬 <b>Answer + files</b><br/>back to you"])
+
+    classDef you fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff
+    classDef team fill:#1e293b,stroke:#60a5fa,color:#f8fafc
+    classDef kern fill:#111827,stroke:#6b7280,color:#e5e7eb
+    classDef gate fill:#3b2f0b,stroke:#f59e0b,color:#fef3c7
+    class U,OUT you
+    class M,S,J team
+    class K1,K2,K3,K4,K5 kern
+    class H,BL gate
 ```
-                         you ── goal ──▶ ┌──────────────────────┐
-                                         │ MANAGER  (Opus 5.5)  │  plans, delegates,
-                                         │ fs.read memory       │  never touches files
-                                         │ delegate review      │
-                                         └─────────┬────────────┘
-                              delegate(review=true)│
-                  ┌────────────────────────────────┼──────────────────────┐
-                  ▼                                ▼                      │
-      ┌──────────────────────┐        ┌──────────────────────┐            │
-      │ SENIOR (Sonnet 5.5)  │──────▶ │ JUNIOR (Haiku 5.5)   │            │
-      │ fs.rw shell memory   │        │ fs.rw memory         │            │
-      │ delegate review      │        │ (no shell, no        │            │
-      └──────────────────────┘        │  delegation)         │            │
-                                      └──────────────────────┘            │
-                                                                          ▼
-   ┌───────────────────────── CRITIC COUNCIL ────────────────────────────────┐
-   │  WHITE facts  RED intuition  BLACK risk  YELLOW value  GREEN alternatives│
-   │  (in parallel, read-only)                                                │
-   │                    └─────────────▶ BLUE (Opus): approve / revise / reject│
-   └──────────────────────────────────────────────────────────────────────────┘
-        revise ──▶ the feedback goes back to the same worker (context kept)
-                   until it's approved or max_review_rounds is reached
+
+### How it upgrades itself
+
+```mermaid
+flowchart LR
+    A["Agents edit their own source<br/><code>workspace/agentic-os/</code>"] --> B["propose_upgrade"]
+    B --> C["Snapshot + diff<br/>outside the workspace"]
+    C --> D{"Full test suite<br/>in the sandbox"}
+    D -->|fail| A
+    D -->|pass| E["Approved<br/>auto-install setting on,<br/>or your click when off"]
+    E --> F["Install when idle<br/>backup first"]
+    F --> G{"New agentd answers<br/>within 90 s?"}
+    G -->|yes| H(["✅ Running new version<br/>diff + Roll back in Settings"])
+    G -->|no| I(["↩️ Watchdog restores<br/>the backup"])
 ```
 
 ## How the team is organised
