@@ -94,7 +94,8 @@ def test_brief_and_council_use_lessons(settings, tmp_path):  # noqa: F811
     k = Kernel(client, settings, state_dir=str(tmp_path / ".aos"), lessons=L)
     k.run("explain DNS")
     assert "Lessons from past work with this user" in k.procs["m0"].messages[0]["content"]
-    hat_prompts = [c["messages"][0]["content"] for c in client.calls
+    hat_prompts = [(lambda m: m if isinstance(m, str) else "".join(b["text"] for b in m))(
+                           c["messages"][0]["content"]) for c in client.calls
                    if c.get("output_config", {}).get("format")]
     assert hat_prompts and all("<user_preferences" in p and "Wants short answers" in p
                                for p in hat_prompts)

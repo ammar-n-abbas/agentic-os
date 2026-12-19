@@ -28,6 +28,7 @@ TOPICS: dict[str, str] = {
     "aos:learning-feedback": "learn learning feedback preference prefer remember rating rate lesson lessons always never style",
     "aos:connections-linkedin": "linkedin post posts publish image images photo picture profile connect connection api token developer app oauth client",
     "aos:evidence-block": "evidence block deliverable claim claims ran verified verify tested test sha256 kernel_check report proof",
+    "aos:approvals": "approval approvals approve ask asking asks ask_user decide decides decision assumption assumptions wait approval_wait_hours agents_decide auto_install_upgrades automatically automatic linkedin publish",
     "aos:upgrade-waiting": "upgrade approval timed out expired waiting awaiting install later dashboard settings propose_upgrade",
     "aos:parallel-goals": "parallel concurrent concurrently simultaneous same time several goals queue queued waiting wait max_parallel_goals settings install upgrade busy running other follow-up",
     "aos:usage-limit": "usage limit limits hit reset resets paused pause 5-hour hour claude subscription quota rate resume resumes automatically wait",
@@ -35,11 +36,14 @@ TOPICS: dict[str, str] = {
     "aos:self-reflection": "self reflection reflect history past goals ratings rating report performance doing errors improve audit review status how well",
     "aos:schedules": "schedule schedules scheduled scheduling recurring recur repeat daily everyday every day weekly automatic automatically automate cron timer morning daemon agentd",
     "aos:memory-forget": "memory forget forgot stale outdated duplicate duplicates conflicting contradict wrong note notes retire remove delete restore undo",
+    "aos:dashboard": "dashboard badge needs-you short-titles show-full-goal drag-drop ctrl-enter settings-groups 7979",
     "aos:console": "console terminal tty1 screen text ui keys keyboard shortcuts header footer debug fold spinner colour colours color question card answer dashboard link token",
     "aos:what-agents-can-do": "can cannot can't capabilities capability tool tools internet network install pip npm download shell browser vm screen click account access",
 }
 
 _NOTES: list[tuple[str, bool, str]] = [
+    ("aos:dashboard", False,
+     "The web dashboard (port 7979), what the user sees: top bar with 'Claude: signed in', the running goals as links and a yellow 'N need you' badge (the browser tab title shows '(N) Agentic OS'); clicking the badge opens the first goal waiting for the user. The goal list (left) shows one line per goal, a short title made from the goal text (about 8 words; a 'Continue...' goal shows the original title plus '(continued)'), with a search box, a filter (All / Needs you / Running / Done / Failed) and groups Today / This week / Older. A 'Needs you (N)' section is pinned on top: goals with a waiting question, a LinkedIn Publish or an upgrade Install approval, and upgrades waiting for the Install click (opens Settings > Self-upgrade). A goal page shows the pending question or the ANSWER first, then the original goal text with its line breaks, collapsed to about 4 lines with 'Show full goal' / 'Show less', then Agents, Files, Council and Activity. The New goal box is a bigger text box: Ctrl+Enter (Cmd+Enter) runs it, 'Attach files' or dragging files onto the box attaches them (names are listed), and Budget $ is a spending cap for that goal in API-equivalent dollars; the goal stops when it reaches it. Settings has four headed groups: Connections (LinkedIn profile/post, agents' internet access; the setup steps fold away once a service is connected), Approvals and autonomy, Budget and parallel goals, and Self-upgrade. All text meets WCAG AA contrast. This is presentation only: no button or approval behaves differently."),
     ("aos:console", False,
      "The terminal console (the full-screen text UI on the VM's own screen, 'aos console'): "
      "a header bar (Claude status, running goals, questions waiting, total spent, usage-limit "
@@ -77,8 +81,11 @@ _NOTES: list[tuple[str, bool, str]] = [
      "-m pytest -q tests (needs the shell's internet access). Add a manual note in "
      "agentic_os/manual.py for anything the user drives, and update README.md. Then the "
      "manager calls propose_upgrade with a summary. The system tests the snapshot "
-     "again, shows the user the diff and asks them to approve; it installs when the "
-     "goal ends, restarts, and rolls back by itself if the new version doesn't start. "
+     "again; an upgrade whose full suite passes is approved automatically (setting "
+     "auto_install_upgrades, see aos:upgrade-waiting), even if it changes safety-critical "
+     "files or adds PyPI packages: that is recorded and shown afterwards, not asked. With "
+     "the setting off it asks the user to approve, showing the diff. It installs when no goal is running, "
+     "restarts, and rolls back by itself if the new version doesn't start. "
      "Never weaken approvals, budgets, the sandbox or secret handling to make a "
      "feature work; if a feature needs that, ask the user first and say so in the "
      "summary."),
@@ -86,13 +93,48 @@ _NOTES: list[tuple[str, bool, str]] = [
     ("aos:upgrade-waiting", False,
      "An upgrade nobody answered, upgrade approval timed out, expired, install it later, "
      "waiting upgrade, Install button, propose_upgrade timed out: when the user doesn't "
-     "answer the Install / Don't install question within 30 minutes, the tested upgrade is "
+     "answer the Install / Don't install question within the approval wait (setting "
+     "approval_wait_hours, default 24 hours), the tested upgrade is "
      "kept for 7 days and is not lost. Do not propose it again. Tell the user: open the "
      "dashboard, Settings, the Self-upgrade card, find the upgrade marked 'awaiting "
      "approval' and click Install (or Don't install). It installs when no goal is running. "
      "Install is refused if the saved files changed since they were tested, a newer upgrade "
      "replaced it, another upgrade is waiting, or 7 days passed; then propose it again. Only "
-     "the user's click approves; agents cannot."),
+     "the user's click approves; agents cannot. AUTO-INSTALL (setting auto_install_upgrades, "
+     "ON by default): a tested upgrade is approved without asking and installs when no "
+     "goal is running (backup and automatic rollback as before; logged as upgrade_approved "
+     "with auto: true; Settings > Self-upgrade shows it with the Roll back button). The "
+     "user decided: automate, never ask. So this covers EVERY upgrade whose full suite "
+     "passes, also one that changes safety-critical files (the protected list: approvals, "
+     "the LinkedIn gate, the sandbox, review floors) or adds a new PyPI package or has a "
+     "dependency line that can't be checked. Nothing is asked; upgrade_approved is logged "
+     "with auto: true, protected (changed protected files) and new_dependencies, and the "
+     "goal page and Settings > Self-upgrade show 'Installed automatically. Changed "
+     "safety-critical files: ... New packages: ...' with a diff link. The user reads it "
+     "afterwards; the backup, watchdog rollback, 7-day history and Roll back button remain. "
+     "Only when auto_install_upgrades is OFF does it ask Install / Don't install, waiting "
+     "approval_wait_hours, then the 7-day path above. linkedin_post still asks Publish. "
+     "Never weaken the safeguards to get a change through."),
+
+    ("aos:approvals", False,
+     "Approvals, asking the user, ask_user, agents decide, how long the user is waited "
+     "for, approval_wait_hours, LinkedIn Publish: the user chose that agents do NOT ask "
+     "except for public LinkedIn posts. Setting agents_decide (default ON): ask_user "
+     "returns at once and tells you to decide with your best judgement, pick the safest "
+     "reasonable option, and list every assumption in an 'Assumptions' section of your "
+     "final report. If the work truly needs something only the user has (a password, "
+     "token, payment, login), stop that part and say exactly what you need in the final "
+     "report; never guess it. linkedin_post always asks Publish / Don't publish (unless "
+     "the opt-in LinkedIn auto-publish setting applies to a scheduled goal). Desktop, browser and "
+     "other outside actions keep their approvals. Self-upgrades do NOT ask while "
+     "auto_install_upgrades is on (default): every upgrade whose full suite passes is "
+     "approved, even one that changes safety-critical files or adds packages; it is "
+     "recorded and shown afterwards (see aos:upgrade-waiting). Anything that still asks the user waits "
+     "approval_wait_hours (default 24, 0.5 to 168). A goal that only waits for such an "
+     "answer doesn't stop other goals from starting, but an approved upgrade installs "
+     "only after it ends, it times out, or the user cancels that goal; the status then "
+     "shows 'Install waiting: goal X is waiting for your answer' (goal page and Settings "
+     "> Self-upgrade)."),
 
     ("aos:files-from-user", False,
      "Files from the user (attach, upload, PDF, CV, document, image, spreadsheet): the "
@@ -119,8 +161,11 @@ _NOTES: list[tuple[str, bool, str]] = [
 
     ("aos:conversation", False,
      "Talking with the user (question, clarify, reply, follow up, options): use "
-     "ask_user with concrete options; the user clicks one in the dashboard. They have "
-     "30 minutes to answer, then you carry on without one. After a goal ends, the user "
+     "ask_user with concrete options; with the setting agents_decide on (the default) "
+     "the user is not asked: you decide, pick the safest reasonable option and list your "
+     "assumptions in the report (see aos:approvals). When it is off, the user clicks one "
+     "in the dashboard and has the approval wait (default 24 hours), then you carry on "
+     "without an answer. After a goal ends, the user "
      "can reply to continue the same conversation, and the next agents get the thread "
      "so far. End your answer with a suggested next step they can simply reply to."),
 
@@ -227,7 +272,10 @@ _NOTES: list[tuple[str, bool, str]] = [
      "finished, so the conversation stays in order (other goals can start meanwhile). An "
      "approved self-upgrade installs only when no goal is running; while one is waiting to "
      "install, new goals wait too, so the user can cancel running goals (Cancel on each) to "
-     "install sooner. Goals running together share the workspace: each run's agents are told "
+     "install sooner. Exception: a goal that is only waiting for the user's answer (e.g. a "
+     "LinkedIn Publish, up to approval_wait_hours) doesn't hold new goals back, but the "
+     "install still waits until it ends (the dashboard shows 'Install waiting: goal X is "
+     "waiting for your answer'). Goals running together share the workspace: each run's agents are told "
      "which other goals are running (their goal text) and must keep to their own topic folder and "
      "files (use a topic folder) and not edit, move or delete the others'. Each goal keeps "
      "its own budget, so total spend can reach N times the budget. Only one goal can use the "

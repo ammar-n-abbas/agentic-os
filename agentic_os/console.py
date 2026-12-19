@@ -677,7 +677,15 @@ def narrate(events: list[dict], debug: bool = False, g: dict | None = None) -> l
             add(e, [("Upgrade tests: ", "bold"),
                     ("passed", "ok") if e.get("passed") else ("FAILED", "err")])
         elif ev == "upgrade_approved":
-            add(e, [("You approved the upgrade; it installs when the goal ends", "ok")])
+            if e.get("auto"):
+                add(e, [("Upgrade approved AUTOMATICALLY (tests passed; no safety-critical "
+                         "files, no new packages); it installs when no goal is running. "
+                         "Roll back: dashboard Settings > Self-upgrade", "ok")])
+            else:
+                add(e, [("You approved the upgrade; it installs when the goal ends", "ok")])
+        elif ev == "ask_user_auto_decided":
+            add(e, [(f"{pid} asked a question; auto-decided (the agent chose; see its "
+                     "Assumptions): ", "dim"), (squash(e.get("text"))[:300], "base")])
         elif ev == "linkedin_post":
             if e.get("ok") is False:
                 add(e, [(f"{pid} {bad_g} LinkedIn post failed: ", "err"),

@@ -110,6 +110,17 @@ class Limits:
     runtime_image: str = "aos-runtime:latest"
     container_memory: str = "2g"
     container_cpus: str = "2"
+    # Tool output going back into an agent's context (0 = no cap). Head + tail are kept,
+    # error-like lines are always kept; a note says how much was cut.
+    shell_output_chars: int = 12_000
+    file_read_chars: int = 20_000
+    # cap for failing or timed-out shell output; head, tail and every error-like line are kept
+    shell_fail_chars: int = 30_000
+    # Senior context guard: after this many characters of tool output in one senior
+    # session (about 4 chars/token), the next tool results carry a note telling the senior
+    # to stop and write a short hand-off report so work continues in a fresh session.
+    # 0 = off. It only adds a note; it never drops or changes any tool output.
+    senior_context_chars: int = 120_000
     review_file_char_limit: int = 40_000  # beyond this, critics are told content was cut
 
 

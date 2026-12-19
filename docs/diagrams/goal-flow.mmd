@@ -1,0 +1,35 @@
+flowchart TD
+    U(["👤 <b>You</b><br/>a goal + a budget<br/><small>dashboard · CLI · schedule</small>"])
+
+    subgraph TEAM["🧑‍💼 Agent team"]
+        direction LR
+        M["<b>Manager</b> · Opus<br/>plans + delegates,<br/><i>never writes files</i>"]
+        S["<b>Seniors</b> · Sonnet<br/>build, test, shell, web"]
+        J["<b>Juniors</b> · Haiku<br/>narrow, well-defined tasks"]
+        M --> S --> J
+    end
+
+    subgraph KERNEL["⚙️ Kernel: every action is a checked syscall"]
+        direction LR
+        K1["permission<br/>check per role"] ~~~ K2["budget cap<br/>per goal"] ~~~ K3["audit log<br/>tokens + cost"] ~~~ K4["sandboxed<br/>shell + browser"] ~~~ K5[("memory +<br/>lessons")]
+    end
+
+    subgraph COUNCIL["🎩 Six Thinking Hats council"]
+        direction LR
+        H["<b>5 critics in parallel</b><br/>⚪ facts · 🔴 intuition<br/>⚫ risks · 🟡 value<br/>🟢 alternatives"] --> BL{"🔵 <b>Blue</b> · Opus<br/>verdict"}
+    end
+
+    U --> TEAM
+    TEAM <-.->|syscalls| KERNEL
+    TEAM ==>|"report + evidence"| COUNCIL
+    BL -->|"revise: feedback to the same worker"| TEAM
+    BL ==>|approve| OUT(["📬 <b>Answer + files</b><br/>back to you"])
+
+    classDef you fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff
+    classDef team fill:#1e293b,stroke:#60a5fa,color:#f8fafc
+    classDef kern fill:#111827,stroke:#6b7280,color:#e5e7eb
+    classDef gate fill:#3b2f0b,stroke:#f59e0b,color:#fef3c7
+    class U,OUT you
+    class M,S,J team
+    class K1,K2,K3,K4,K5 kern
+    class H,BL gate

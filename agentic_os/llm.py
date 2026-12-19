@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 import anthropic
 
-from .audit import AuditLog
 from . import recovery
+from .audit import AuditLog
 from .config import TIERS, Tier
 
 if TYPE_CHECKING:
@@ -56,6 +56,58 @@ class Backend:
         self.spent_usd = 0.0
         self._lock = threading.Lock()
         self.cancelled = threading.Event()  # set by Kernel.cancel()
+
+    def note_role(self, pid: str, role: str) -> None:
+        self.__dict__.setdefault("_roles", {})[pid] = role
+
+    def role_of(self, pid: str, default: str | None = None) -> str | None:
+        """Agent role for a pid; council calls (pid 'g:red') count as 'council'."""
+        r = self.__dict__.get("_roles", {}).get(pid)
+        if r:
+            return r
+        return "council" if ":" in str(pid) else default
+
+    @staticmethod
+    def usage_fields(usage: Any) -> dict:
+        """input/output/cache token counts from an SDK dict or API object; None if absent."""
+        def get(*names):
+            for n in names:
+                v = usage.get(n) if isinstance(usage, dict) else getattr(usage, n, None)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    return int(v)
+            return None
+        try:
+            return {"input_tokens": get("input_tokens"), "output_tokens": get("output_tokens"),
+                    "cache_read_input_tokens": get("cache_read_input_tokens"),
+                    "cache_creation_input_tokens": get("cache_creation_input_tokens")}
+        except Exception:  # noqa: BLE001 - logging must never crash a run
+            return dict.fromkeys(("input_tokens", "output_tokens", "cache_read_input_tokens",
+                                  "cache_creation_input_tokens"))
+
+    @staticmethod
+    def token_cost_usd(tier: Any, usage: Any) -> float:
+        """OUR token-based cost estimate at the tier's list prices: input + 1.25x cache
+        writes (2x for 1-hour writes when the usage splits them) + 0.1x cache reads, plus
+        output. 0.0 if the tier or usage is unknown."""
+        if tier is None or not usage:
+            return 0.0
+        def num(*names):
+            for n in names:
+                v = usage.get(n) if isinstance(usage, dict) else getattr(usage, n, None)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    return float(v)
+            return 0.0
+        write = num("cache_creation_input_tokens")
+        split = usage.get("cache_creation") if isinstance(usage, dict) else getattr(usage, "cache_creation", None)
+        w1h = 0.0
+        if split:
+            g = (lambda k: split.get(k)) if isinstance(split, dict) else (lambda k: getattr(split, k, None))
+            v = g("ephemeral_1h_input_tokens")
+            w1h = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+        w1h = min(max(w1h, 0.0), write)
+        input_equiv = (num("input_tokens") + 1.25 * (write - w1h) + 2.0 * w1h
+                       + 0.1 * num("cache_read_input_tokens"))
+        return (input_equiv * tier.input_price + num("output_tokens") * tier.output_price) / 1e6
 
     def add_cost(self, usd: float) -> None:
         with self._lock:
@@ -142,6 +194,7 @@ class ApiBackend(Backend):
             "llm_call", pid=pid, model=getattr(response, "model", tier.model),
             stop_reason=response.stop_reason, cost_usd=round(cost, 6),
             spent_usd=round(self.spent_usd, 6),
+            role=self.role_of(pid, tier_name), **self.usage_fields(response.usage),
         )
 
         if response.stop_reason == "refusal":
@@ -157,6 +210,7 @@ class ApiBackend(Backend):
         max_turns = recovery.turns_for_call(kernel.limits.max_turns_per_agent, proc.turns)
         kernel.audit.log("turn_allowance", pid=proc.pid, role=proc.role,
                          max_turns=max_turns, granted=max_turns, used_before=proc.turns)
+        self.note_role(proc.pid, proc.role)
         used = 0  # a fresh allowance per call (revise rounds / fix turns no longer starve)
 
         while used < max_turns:

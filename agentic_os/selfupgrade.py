@@ -31,6 +31,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -182,6 +183,59 @@ def dependencies(pyproject: Path) -> list[str]:
     return list(tomllib.loads(pyproject.read_text()).get("project", {}).get("dependencies", []))
 
 
+def dep_name(spec: str) -> str:
+    """PEP 503 name of a requirement: lowercase, runs of - _ . are one '-'; extras, version
+    specifiers and markers are ignored. A spec with no readable name is kept whole."""
+    m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", str(spec))
+    return re.sub(r"[-_.]+", "-", (m.group(1) if m else str(spec)).lower())
+
+
+_DEP_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?\s*([^;@]*?)\s*(?:;(.*))?$")
+_VERSION_RE = re.compile(r"^\(?[\s<>=!~.,*+\w()-]*\)?$")
+
+
+def parse_dep(spec: str):
+    """(name, extras, marker) of a plain requirement, or None when it is a direct URL
+    reference or anything that can't be parsed for sure (the caller then asks the user)."""
+    m = _DEP_RE.match(str(spec))
+    if not m or "@" in str(spec).split(";")[0] or not _VERSION_RE.match(m.group(3) or ""):
+        return None
+    extras = frozenset(re.sub(r"[-_.]+", "-", e.strip().lower())
+                       for e in (m.group(2) or "").split(",") if e.strip())
+    return dep_name(m.group(1)), extras, " ".join((m.group(4) or "").split())
+
+
+_OPVER = r"(?:[<>=!~]=?|===)\s*[A-Za-z0-9.*+!_-]+"
+_SIMPLE_NEW_RE = re.compile(rf"^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\s*{_OPVER}(?:\s*,\s*{_OPVER})*)?$")
+
+
+def simple_dep_name(spec: str):
+    """PEP 503 name when `spec` is exactly the plain form name[<op><version>[,<op><version>]]
+    (no extras, marker, URL, parentheses or spaces); None for anything else."""
+    m = _SIMPLE_NEW_RE.match(str(spec))
+    return re.sub(r"[-_.]+", "-", m.group(1).lower()) if m else None
+
+
+def new_dependencies(old: list[str], new: list[str]) -> list[str]:
+    """The requirements in `new` that need the user's approval: everything except a plain
+    'name<version-spec>' line whose normalised name is an installed dependency that is
+    itself plain (no extras, no marker). Any other form, or a line that can't be read for
+    sure (extras, marker, URL, parentheses, odd spacing), counts as needing approval."""
+    known = set()
+    for d in old:
+        r = parse_dep(d)
+        if r and not r[1] and not r[2] and "@" not in str(d):
+            known.add(r[0])
+    return [d for d in new if simple_dep_name(d) not in known or simple_dep_name(d) is None]
+
+
+def dependency_tables(pyproject: Path):
+    """(optional-dependencies, dynamic) of a pyproject.toml; raises when unreadable."""
+    import tomllib
+    proj = tomllib.loads(pyproject.read_text()).get("project", {})
+    return proj.get("optional-dependencies", {}), list(proj.get("dynamic", []))
+
+
 def protected_changes(changes: list[dict]) -> list[str]:
     return [f"{c['path']} ({PROTECTED[c['path']]})" for c in changes if c["path"] in PROTECTED]
 
@@ -281,15 +335,35 @@ class SelfUpgrade:
             shutil.rmtree(pdir)
             raise UpgradeError("the source is the same as the installed Agentic OS: "
                                "nothing to install")
-        old_deps = set(dependencies(shipped_project() / "pyproject.toml"))
-        new_deps = dependencies(pdir / "pyproject.toml")
-        added = [d for d in new_deps if d not in old_deps] if old_deps else []
+        try:
+            old_deps = set(dependencies(shipped_project() / "pyproject.toml"))
+        except Exception:  # unparseable installed pyproject.toml: unknown
+            old_deps = set()
+        for done in self.history():  # packages an earlier upgrade already installed
+            if done.get("status") in ("installed", "restarting"):
+                old_deps |= set(done.get("dependencies") or [])
+        try:
+            new_deps = dependencies(pdir / "pyproject.toml")
+            snapshot_ok = (pdir / "pyproject.toml").is_file()
+        except Exception:  # unparseable snapshot pyproject.toml
+            new_deps, snapshot_ok = [], False
+        added = new_dependencies(sorted(old_deps), new_deps) if old_deps else []
+        # can't tell what is new when either list is unknown: auto-install must ask
+        unchecked = (bool(new_deps) and not old_deps) or not snapshot_ok or not old_deps
+        try:  # optional-dependencies changes and dynamic dependencies also ask
+            old_opt, _ = dependency_tables(shipped_project() / "pyproject.toml")
+            new_opt, new_dyn = dependency_tables(pdir / "pyproject.toml")
+            if old_opt != new_opt or "dependencies" in new_dyn or "optional-dependencies" in new_dyn:
+                unchecked = True
+        except Exception:  # noqa: BLE001 - unreadable: unknown, so ask
+            unchecked = True
         diff_rel = f"{DIFF_DIR}/{uid}.diff"
         (self.workspace / DIFF_DIR).mkdir(parents=True, exist_ok=True)
         (self.workspace / diff_rel).write_text(text)
         proposal = {"id": uid, "by": pid, "summary": summary.strip(), "files": len(files),
                     "changes": changes, "protected": protected_changes(changes),
                     "new_dependencies": added, "dependencies": new_deps,
+                    "dependencies_unchecked": unchecked,
                     "diff": diff_rel, "dir": str(pdir), "created": time.time(),
                     "status": "proposed"}
         (pdir / "proposal.json").write_text(json.dumps(proposal, indent=1))
@@ -303,9 +377,12 @@ class SelfUpgrade:
         shutil.copytree(proposal["dir"], dst, ignore=_ignore)
         return dst
 
-    def approve(self, proposal: dict, tests: str) -> None:
+    def approve(self, proposal: dict, tests: str, *, auto: bool = False) -> None:
         proposal = {**proposal, "status": "approved", "tests": tests[-2000:],
                     "approved": time.time()}
+        if auto:  # approved by the setting auto_install_upgrades, not by a click
+            proposal["auto"] = True
+            proposal["note"] = "approved automatically (setting: install tested upgrades without asking)"
         (self.dir / "pending.json").write_text(json.dumps(proposal))
         self._record(proposal)
 
@@ -384,7 +461,7 @@ class SelfUpgrade:
             backup = self._backup()
             target = package_dir()
             self._sudo("cp", "-r", str(Path(proposal["dir"]) / PACKAGE), f"{target}.new")
-            if proposal.get("new_dependencies"):
+            if proposal.get("new_dependencies"):  # same for manual and automatic approval
                 self._sudo(str(Path(self.python).parent / "pip"), "install", "-q",
                            *proposal["new_dependencies"])
             self._sudo("mv", str(target), f"{target}.old")

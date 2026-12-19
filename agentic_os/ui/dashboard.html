@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #0e1116; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --dim: #8b949e;
-    --accent: #7aa2f7; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --run: #58a6ff;
+    --accent: #7aa2f7; --ok: #3fb950; --warn: #d29922; --bad: #ff6b63; --run: #58a6ff;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
@@ -45,6 +45,7 @@
         border: 1px solid currentColor; }
   .st.done { color: var(--ok); } .st.running { color: var(--run); }
   .st.queued { color: var(--dim); } .st.paused { color: var(--warn); } .st.cancelled, .st.interrupted { color: var(--warn); }
+  .goal.sel .st, .goal:hover .st { filter: brightness(1.15); }
   .st.failed, .st.error, .st.halted, .st.budget_exceeded { color: var(--bad); }
   section#detail { overflow-y: auto; padding: 20px 24px; min-height: 0; }
   .empty { color: var(--dim); padding: 40px; text-align: center; }
@@ -104,7 +105,7 @@
                   border-radius: 6px; padding: 6px; }
   .panel label input { width: auto; }
   .lesson { display: grid; gap: 6px; margin-bottom: 10px; }
-  .lesson.retired { opacity: .55; }
+  .lesson.retired { opacity: .8; }
   .lesson .meta button { padding: 3px 10px; font-size: 12px; }
   button.fb { white-space: nowrap; } button.opt.up.on { border-color: var(--ok); } button.opt.down.on { border-color: var(--bad); }
   #conn a { color: var(--accent); }
@@ -118,15 +119,58 @@
   .thumbs img { max-height: 160px; max-width: 240px; border-radius: 6px; border: 1px solid var(--line); }
   .crumbs a { color: var(--accent); cursor: pointer; }
   #login { max-width: 420px; margin: 15vh auto; display: grid; gap: 10px; }
+  a { color: var(--accent); }
+  ::placeholder { color: #9aa4b0; opacity: 1; }
+  header { flex-wrap: wrap; gap: 8px 12px; }
+  header .chip a { color: var(--accent); }
+  #need-badge { background: #3a2a06; color: #ffd57a; border: 1px solid var(--warn); font-weight: 600; cursor: pointer; }
+  #need-badge:hover { background: #4a3608; }
+  main > * { min-width: 0; }
+  #glist-tools { display: flex; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  #glist-tools input { flex: 1; min-width: 0; padding: 6px 8px; }
+  #glist-tools select { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+                        border-radius: 6px; padding: 6px; font: inherit; }
+  .ghead { position: sticky; top: 0; z-index: 1; background: var(--bg); color: #aeb8c4;
+           font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .8px;
+           padding: 6px 16px; border-bottom: 1px solid var(--line); }
+  .ghead.needs { color: #ffd57a; background: #2a2111; }
+  .goal.asking { box-shadow: inset 3px 0 var(--warn); }
+  .goal .t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .goal .m { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+  .goal .q1 { color: #ffd57a; font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; }
-                              aside { max-height: 50vh; } }
+                              aside { max-height: 60vh; border-right: 0; border-bottom: 1px solid var(--line); }
+                              header .chip { max-width: 100%; overflow-wrap: anywhere; }
+                              #need-bar { max-width: 100% !important; } }
+
+  /* part 2: goal page order, new-goal box, settings groups */
+  section#detail { display: flex; flex-direction: column; }
+  #d-body { display: contents; }
+  .dsec { flex: none; } .dhead { order: 0; } .dans { order: 2; } #d-talk { order: 3; flex: none; }
+  .dprompt { order: 4; } .drest { order: 5; } #detail.asking #d-talk { order: 1; }
+  #detail.asking #d-talk .ask { border-width: 2px; }
+  .gprompt { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+  .gprompt.clamped { max-height: 6em; overflow: hidden; }
+  button.linkbtn { background: transparent; color: var(--accent); padding: 4px 0; margin-top: 6px;
+                   font-weight: 600; text-decoration: underline; }
+  #new textarea#goal { min-height: 118px; max-height: 320px; font-size: 14px; line-height: 1.45; }
+  #new.drag { outline: 2px dashed var(--accent); outline-offset: -6px; background: #12202e; }
+  #new .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+  #new .why, #new #file-names { color: var(--dim); font-size: 12px; margin: 0; }
+  #file-names { overflow-wrap: anywhere; flex: 1; min-width: 0; }
+  #new button.opt { white-space: nowrap; }
+  .sgroup { font-size: 16px; margin: 18px 0 -4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .sgroup + .why { margin: 0; }
+  details.steps { margin: 4px 0 10px; } details.steps summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  details.steps ol { margin: 8px 0 0; }
 </style>
 </head>
 <body>
 <header>
   <h1>AGENTIC&nbsp;OS</h1>
-  <span class="chip">backend <b id="h-backend">…</b></span>
-  <span class="chip">running <b id="h-running">…</b></span>
+  <span class="chip" title="How the agents reach Claude">Claude: <b id="h-backend">…</b></span>
+  <span class="chip">Running: <b id="h-running">…</b></span>
+  <button type="button" class="chip" id="need-badge" hidden title="Jump to the first goal waiting for you"></button>
   <span class="chip" id="h-upgrade" hidden style="color:var(--warn)"></span>
   <span class="chip" id="h-install" hidden style="color:var(--warn)"></span>
   <span class="chip" id="h-pause" hidden style="color:var(--warn)"></span>
@@ -195,18 +239,19 @@
   <p class="why">Connect services so agents can use them. Tokens stay on this machine
     (readable only by agentd), are never shown to the agents or written to logs, and
     you can remove them any time. LinkedIn tokens last 60 days.</p>
+  <h3 class="sgroup" id="sg-conn">Connections</h3>
   <div class="card conn-card">
     <h3 style="margin-top:0">LinkedIn: read my profile <span id="c-profile" class="st"></span></h3>
     <p class="why">Lets agents read your own profile, so you don't need a PDF. LinkedIn offers this
       <b>only if your profile location is in the EU/EEA or Switzerland</b>. Agents can't edit your
       profile: LinkedIn has no API for that, so they write improvements for you to paste in.</p>
-    <ol class="why">
+    <details class="steps" id="steps-profile" open><summary>Setup steps</summary><ol class="why">
       <li>On <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer">LinkedIn Developers → My apps</a>, click <b>Create app</b>. For the company page, pick
         <b>Member Data Portability (Member) Default Company</b>. Don't create a new page.</li>
       <li>In the app's <b>Products</b> tab, request <b>Member Data Portability API (Member)</b>.</li>
       <li>Open <a href="https://www.linkedin.com/developers/tools/oauth/token-generator" target="_blank" rel="noopener noreferrer">OAuth Token Tools</a> → <b>Create token</b>, pick that app and the scope
         <code>r_dma_portability_self_serve</code>, allow it, and copy the access token.</li>
-    </ol>
+    </ol></details>
     <div class="row"><input id="t-profile" placeholder="paste the access token" autocomplete="off">
       <button data-kind="profile" class="c-save">Connect</button>
       <button data-kind="profile" class="c-del ghost">Remove</button></div>
@@ -215,13 +260,13 @@
     <h3 style="margin-top:0">LinkedIn: post for me <span id="c-post" class="st"></span></h3>
     <p class="why">Lets agents publish posts on your feed. <b>Every post is shown to you first and
       only goes out if you click Publish.</b></p>
-    <ol class="why">
+    <details class="steps" id="steps-post" open><summary>Setup steps</summary><ol class="why">
       <li>On <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer">LinkedIn Developers → My apps</a>, click <b>Create app</b> (it needs a LinkedIn Page you
         manage).</li>
       <li>In <b>Products</b>, add <b>Share on LinkedIn</b> and <b>Sign In with LinkedIn using OpenID Connect</b>.</li>
       <li>In <a href="https://www.linkedin.com/developers/tools/oauth/token-generator" target="_blank" rel="noopener noreferrer">OAuth Token Tools</a> → <b>Create token</b>, pick the app and the scopes
         <code>openid</code>, <code>profile</code> and <code>w_member_social</code>, then copy the access token.</li>
-    </ol>
+    </ol></details>
     <div class="row"><input id="t-post" placeholder="paste the access token" autocomplete="off">
       <button data-kind="post" class="c-save">Connect</button>
       <button data-kind="post" class="c-del ghost">Remove</button></div>
@@ -237,6 +282,19 @@
       Applies from the next goal.</p>
     <label class="row" style="gap:8px"><input type="checkbox" id="c-net-on"> Let the agents' shell use the internet</label>
   </div>
+  <h3 class="sgroup" id="sg-approvals">Approvals and autonomy</h3>
+  <p class="why">When the agents ask you, and what they may do without asking.</p>
+  <div class="card conn-card" id="appr-card">
+    <label class="row" style="gap:8px">Wait for your answer up to
+      <input type="number" id="c-wait" min="0.5" max="168" step="0.5" style="width:80px"> hours</label>
+    <p class="why">Any question that still goes to you (a LinkedIn Publish, an upgrade that touches safety-critical files or adds packages, a desktop or other approval) waits this long, from 0.5 to 168 hours (default 24). A goal that is only waiting for you doesn't hold up new goals.</p>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-decide"> Agents decide for themselves instead of asking me (they list their assumptions in the report)</label>
+    <p class="why">On by default. Only the agents' own questions are affected; a LinkedIn Publish and other approvals still ask you.</p>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-liauto"> LinkedIn: publish scheduled posts without asking me</label>
+    <p class="why">Off by default. When on, a LinkedIn post made by a goal that a <b>schedule</b> started (including a schedule's Run now) is published straight away, with no Publish click. Every such post is shown on that goal's page as "auto-published". Goals you start yourself, and everything else, still ask first.</p>
+  </div>
+  <h3 class="sgroup" id="sg-budget">Budget and parallel goals</h3>
+  <p class="why">Each goal's spending cap is set in the New goal box (Budget $).</p>
   <div class="card conn-card" id="par-card">
     <h3 style="margin-top:0">Goals at the same time</h3>
     <p class="why">How many goals run at the same time. Each goal keeps its own budget, so total spend
@@ -245,18 +303,22 @@
     <label class="row" style="gap:8px">Parallel goals
       <select id="c-par"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
     <label class="row" style="gap:8px"><input type="checkbox" id="c-autoresume"> Resume goals automatically after a Claude usage limit (up to 3 times each, one at a time, same budget)</label>
-    <label class="row" style="gap:8px"><input type="checkbox" id="c-liauto"> LinkedIn: publish scheduled posts without asking me</label>
-    <p class="why">Off by default. When on, a LinkedIn post made by a goal that a <b>schedule</b> started (including a schedule's Run now) is published straight away, with no Publish click. Every such post is shown on that goal's page as "auto-published". Goals you start yourself, and everything else, still ask first.</p>
   </div>
+  <h3 class="sgroup" id="sg-self">Self-upgrade</h3>
   <div class="card conn-card" id="self-card">
     <h3 style="margin-top:0">Self-upgrade <span id="c-self" class="st"></span></h3>
     <p class="why">Ask the agents for a new feature in Agentic OS itself, and they build it: they
       change its source (<code>agentic-os/</code> in Files), run its tests, and ask you
       <b>Install / Don't install</b> with the changes and the full diff. If you aren't here to answer,
-      the tested upgrade waits below for 7 days with its own Install button. An approved upgrade
-      installs when its goal ends. Agentic OS restarts, and puts the old version back by
+      the tested upgrade waits below for 7 days with its own Install button. With the switch
+      below on (the default), <b>every upgrade whose full tests pass is approved and installed
+      automatically</b>, also one that changes safety-critical files or adds packages. You are not
+      asked: the list below says afterwards what changed, with a link to the diff, and Roll back
+      undoes it. With the switch off, you are asked as above. An approved upgrade
+      installs when no goal is running. Agentic OS restarts, and puts the old version back by
       itself if the new one doesn't start. Testing needs the internet switch above.</p>
     <label class="row" style="gap:8px"><input type="checkbox" id="c-self-on"> Let the agents propose upgrades to Agentic OS</label>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-autoinst"> Install tested upgrades automatically, without asking me (I read what changed afterwards and can roll back)</label>
     <div id="self-hist"></div>
   </div>
 </div>
@@ -272,16 +334,28 @@
 <main id="app" hidden>
   <aside>
     <form id="new">
-      <textarea id="goal" placeholder="Give the agents a goal…" required></textarea>
-      <div class="row"><input id="files" type="file" multiple style="padding:4px">
+      <textarea id="goal" rows="5" placeholder="Give the agents a goal… (what you want done, and anything they should know)" required></textarea>
+      <div class="row">
+        <button type="button" class="opt" id="attach-btn">📎 Attach files</button>
+        <input id="files" type="file" multiple class="vh" tabindex="-1" aria-label="Attach files">
+        <span id="file-names">or drop files here</span>
       </div>
       <div class="row">
-        <label for="budget">budget $</label>
-        <input id="budget" type="number" min="0.1" step="0.1" value="2" style="width:90px">
+        <label for="budget">Budget $</label>
+        <input id="budget" type="number" min="0.1" step="0.1" value="2" style="width:90px" aria-describedby="budget-help">
         <span style="flex:1"></span>
-        <button type="submit">Run</button>
+        <button type="submit" id="run-btn">Run</button>
       </div>
+      <p class="why" id="budget-help">Spending cap for this goal, in API-equivalent dollars. The goal stops when it reaches it.</p>
+      <p class="why" id="run-hint">Ctrl+Enter to run</p>
     </form>
+    <div id="glist-tools">
+      <input id="g-search" type="search" placeholder="Search goals…" aria-label="Search goals">
+      <select id="g-filter" aria-label="Filter goals">
+        <option value="all">All</option><option value="needs">Needs you</option>
+        <option value="running">Running</option><option value="done">Done</option>
+        <option value="failed">Failed</option></select>
+    </div>
     <div id="claude" hidden>
       <b>Claude isn't signed in</b>
       <span class="why">The agents run on your Claude subscription. Sign in once; it's kept.</span>
@@ -404,6 +478,10 @@ function line(e, i) {
     case "question": return long(i, `${who} asks you: `, e.text, "verdict");
     case "answer": return e.answered ? long(i, "you answered: ", e.text, "verdict")
                                      : `<span class="verdict">no answer in time; the agent decides</span>`;
+    case "upgrade_approved": return e.auto
+      ? `<span class="verdict">UPGRADE APPROVED AUTOMATICALLY (full tests passed). ${autoNote(e.protected, e.new_dependencies)} It installs when no goal is running. ${e.id ? `<a href="#" data-diffid="${esc(e.id)}">View the diff</a>` : esc(e.diff || "")}. Roll back: Settings &gt; Self-upgrade.</span>`
+      : `<span class="verdict">you approved the upgrade</span>`;
+    case "ask_user_auto_decided": return long(i, `${who} asked (auto-decided, not sent to you): `, e.text, "verdict");
     case "memory_recall": return `${who}   recalled from memory: ${esc((e.keys || []).join(", "))}`;
     case "memory_write": return `${who}   saved to memory: ${esc(e.key)}${e.pinned ? " (pinned)" : ""}`;
     case "llm_tool_use": return null;  // duplicates "syscall"
@@ -442,16 +520,88 @@ function whenBoth(iso) {
 const ACTIVE = ["running", "queued", "paused"];
 function shortText(t, n) { t = String(t || "").replace(/\s+/g, " "); return t.length > n ? t.slice(0, n) + "…" : t; }
 async function cancelGoal(id) { await api(`/api/goals/${id}/cancel`, {method: "POST"}); tick(); }
+let lastGoals = [], lastRunIds = [], lastUpgrades = [];
+function goalTitle(g) {
+  const t = String(g.title || "").trim();
+  return t || shortText(String(g.goal || "").split("\n").find(l => l.trim()) || g.id, 60);
+}
+function isNeeding(g) { return !!g.question && ACTIVE.includes(g.status); }
+function goalBucket(g) {
+  const t = Number(g.created) * 1000, now = Date.now();
+  if (!t) return "Older";
+  const d = new Date(), midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return t >= midnight ? "Today" : now - t < 7 * 864e5 ? "This week" : "Older";
+}
+function goalMatchesFilter(g, f) {
+  return f === "all" || (f === "needs" && isNeeding(g)) ||
+    (f === "running" && (ACTIVE.includes(g.status) || lastRunIds.includes(g.id))) ||
+    (f === "done" && g.status === "done") ||
+    (f === "failed" && ["failed", "error", "halted", "budget_exceeded", "interrupted"].includes(g.status));
+}
+function goalRow(g) {
+  const asking = isNeeding(g);
+  return `
+    <div class="goal ${g.id === selected ? "sel" : ""} ${asking ? "asking" : ""}" data-id="${esc(g.id)}" title="${esc(shortText(g.goal, 300))}">
+      <div class="t">${g.follow_up ? "↩ " : ""}${esc(goalTitle(g))}</div>
+      <div class="m"><span class="st ${esc(g.status)}">${esc(g.status)}</span>
+        ${asking ? `<span class="need">needs you</span>` : ""}
+        ${g.schedule ? `<span class="chip" title="queued by schedule ${esc(g.schedule)}">scheduled</span>` : ""}
+        ${lastRunIds.includes(g.id) ? `<span class="st running">running now</span>` : ""}
+        <span>${ago(g.created)} · $${g.spent_usd.toFixed(2)} · ${esc(g.id)}</span>
+        ${g.status === "paused" && g.resume_at ? `<span class="chip" title="${esc(g.pause_reason || "Claude usage limit")}">resumes ${esc(whenBoth(g.resume_at))}</span>` : ""}
+        ${ACTIVE.includes(g.status) ? `<button class="ghost g-cancel" data-id="${esc(g.id)}">Cancel</button>` : ""}</div>
+      ${asking ? `<div class="q1">${esc(shortText(g.question, 90))}</div>` : ""}
+    </div>`;
+}
+function upRow(x) {
+  return `<div class="goal asking upneed" data-upgrade="${esc(x.id)}" role="button" tabindex="0">
+    <div class="t">Upgrade waiting for your Install: ${esc(shortText((x.summary || x.id).split("\n")[0], 70))}</div>
+    <div class="m"><span class="need">needs you</span> <span>Open Settings → Self-upgrade to Install or Don't install</span></div></div>`;
+}
+function renderGoalList() {
+  const q = document.getElementById("g-search").value.trim().toLowerCase();
+  const f = document.getElementById("g-filter").value;
+  const vis = lastGoals.filter(g => goalMatchesFilter(g, f) &&
+    (!q || (goalTitle(g) + "\n" + (g.goal || "") + "\n" + g.id).toLowerCase().includes(q)));
+  const needs = vis.filter(isNeeding), rest = vis.filter(g => !isNeeding(g));
+  const ups = (f === "all" || f === "needs") && !q ? lastUpgrades : [];
+  const nn = needs.length + ups.length;
+  let html = nn ? `<div class="ghead needs" id="needs-you">Needs you (${nn})</div>` + ups.map(upRow).join("") + needs.map(goalRow).join("") : "";
+  for (const b of ["Today", "This week", "Older"]) {
+    const items = rest.filter(g => goalBucket(g) === b);
+    if (items.length) html += `<div class="ghead">${b}</div>` + items.map(goalRow).join("");
+  }
+  document.getElementById("goals").innerHTML = html ||
+    `<div class="empty">${lastGoals.length ? "No goals match." : "No goals yet."}</div>`;
+  document.querySelectorAll(".goal").forEach(el => el.onclick = () => el.dataset.upgrade ? showPanel("conn") : select(el.dataset.id));
+  document.querySelectorAll(".upneed").forEach(el => el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showPanel("conn"); } });
+  document.querySelectorAll(".g-cancel").forEach(b => b.onclick = ev => {
+    ev.stopPropagation(); b.disabled = true; cancelGoal(b.dataset.id); });
+}
+document.getElementById("g-search").oninput = renderGoalList;
+document.getElementById("g-filter").onchange = renderGoalList;
+document.getElementById("need-badge").onclick = () => {
+  const g = lastGoals.find(isNeeding); if (g) select(g.id); else if (lastUpgrades.length) showPanel("conn");
+  const el = document.getElementById("needs-you"); if (el) el.scrollIntoView({block: "start"});
+};
+function updateNeedBadge() {
+  const nNeed = lastGoals.filter(isNeeding).length + lastUpgrades.length;
+  const nbd = document.getElementById("need-badge");
+  nbd.hidden = !nNeed;
+  nbd.textContent = `${nNeed} need${nNeed === 1 ? "s" : ""} you`;
+  document.title = nNeed ? `(${nNeed}) Agentic OS` : "Agentic OS";
+}
 async function refreshList() {
   const s = await api("/api/state");
   const ids = runningIds(s), byId = {};
   s.goals.forEach(g => byId[g.id] = g);
-  document.getElementById("h-backend").textContent = s.backend;
+  document.getElementById("h-backend").textContent = ({subscription: "signed in (subscription)", api: "API key"})[s.backend] || s.backend;
   const hr = document.getElementById("h-running");
   hr.innerHTML = ids.length
-    ? `${ids.length}: ` + ids.map(id => `<a href="#" class="run-link" data-id="${esc(id)}" title="${esc(id)}">${esc(shortText(byId[id] ? byId[id].goal : id, 24))}</a>`).join(" · ")
+    ? `${ids.length}: ` + ids.map(id => `<a href="#" class="run-link" data-id="${esc(id)}" title="${esc(id)}">${esc(shortText(byId[id] ? goalTitle(byId[id]) : id, 28))}</a>`).join(" · ")
     : "idle";
   hr.querySelectorAll(".run-link").forEach(a => a.onclick = ev => { ev.preventDefault(); select(a.dataset.id); });
+  installWaiting = s.install_waiting_on || [];
   const up = document.getElementById("h-upgrade");
   up.hidden = !s.upgrade_pending;
   if (s.upgrade_pending) up.textContent = `Upgrade waiting for ${(s.waiting_for || ids).length} running goal(s) to finish; new goals wait`;
@@ -463,20 +613,13 @@ async function refreshList() {
   if (s.queue_paused_until) hp.textContent = `Claude usage limit — queue paused until ${whenBoth(s.queue_paused_until)}, resumes automatically`;
   document.getElementById("h-spent").textContent = "$" + s.spent_usd.toFixed(2);
   document.getElementById("claude").hidden = s.backend !== "subscription" || s.claude_signed_in;
-  document.getElementById("goals").innerHTML = s.goals.map(g => `
-    <div class="goal ${g.id === selected ? "sel" : ""}" data-id="${g.id}">
-      <div class="t">${esc(g.goal)}</div>
-      <div class="m"><span class="st ${esc(g.status)}">${esc(g.status)}</span>
-        ${g.schedule ? `<span class="chip" title="queued by schedule ${esc(g.schedule)}">scheduled</span>` : ""}
-        ${g.question ? `<span class="need">needs you</span>` : ""}${g.follow_up ? "↩ " : ""}
-        ${ids.includes(g.id) ? `<span class="st running">running now</span>` : ""}
-        ${esc(g.id)} · $${g.spent_usd.toFixed(2)} · ${ago(g.created)}
-        ${g.status === "paused" && g.resume_at ? `<span class="chip" title="${esc(g.pause_reason || "Claude usage limit")}">resumes ${esc(whenBoth(g.resume_at))}</span>` : ""}
-        ${ACTIVE.includes(g.status) ? `<button class="ghost g-cancel" data-id="${esc(g.id)}">Cancel</button>` : ""}</div>
-    </div>`).join("") || `<div class="empty">No goals yet.</div>`;
-  document.querySelectorAll(".goal").forEach(el => el.onclick = () => select(el.dataset.id));
-  document.querySelectorAll(".g-cancel").forEach(b => b.onclick = ev => {
-    ev.stopPropagation(); b.disabled = true; cancelGoal(b.dataset.id); });
+  lastGoals = s.goals; lastRunIds = ids;
+
+  renderGoalList();
+  updateNeedBadge();
+  // upgrades waiting for your Install click come from the same read-only /api/state
+  lastUpgrades = Array.isArray(s.upgrades_waiting) ? s.upgrades_waiting.filter(x => x && typeof x === "object" && x.id) : [];
+  renderGoalList(); updateNeedBadge();
   // A question from any running goal reaches you here, not only from the goal you have open.
   const asking = s.goals.filter(g => g.question && g.status === "running");
   const nb = document.getElementById("need-bar");
@@ -498,23 +641,36 @@ async function refreshDetail() {
   const thread = (d.thread || []).map(t => `<div class="turn"><div class="u">${esc(t.goal)}</div>
     <details class="a"><summary>${esc((t.answer || t.status).replace(/\s+/g, " ").slice(0, 160))}…</summary>
       <div class="md">${md(t.answer || "")}</div></details></div>`).join("");
+  const gl = String(d.goal || ""), longGoal = gl.length > 240 || gl.split("\n").length > 4;
+  const full = !!promptFull[d.id];
+  document.getElementById("detail").classList.toggle("asking", !!d.question);
   document.getElementById("d-body").innerHTML = `
-    ${thread ? `<h3>Conversation so far</h3>${thread}` : ""}
-    <h2>${esc(d.goal)}</h2>
+    <div class="dsec dhead">
+    <h2 title="${esc(shortText(gl, 300))}">${esc(goalTitle(d))}</h2>
     <div class="meta"><span class="st ${esc(d.status)}">${esc(d.status)}</span>
       <span>${esc(d.id)}</span><span>$${d.spent_usd.toFixed(4)} of $${d.budget}</span>
       ${ACTIVE.includes(d.status) ? `<button class="ghost" id="cancel">Cancel</button>` : ""}</div>
     ${d.status === "paused" ? `<div class="card" style="color:var(--warn)">Paused: ${esc(d.pause_reason || "Claude usage limit")}${d.resume_at ? `. Resumes automatically at ${esc(whenBoth(d.resume_at))}.` : ". Retrying later (30, 60, then 120 minutes)."}</div>` : ""}
-    ${(d.resume_log || []).length ? `<h3>Usage-limit history</h3><div class="card">${d.resume_log.map(e => `<div>${esc(e.at)} · ${esc(e.event)} · ${esc(e.reason)}</div>`).join("")}</div>` : ""}
     ${d.error ? `<h3>Error</h3><div class="card" style="color:var(--bad)">${esc(d.error)}</div>` : ""}
+    </div>
+    <div class="dsec dans">${d.answer ? `<h3>Answer</h3><div class="card md">${md(d.answer)}</div>` : ""}</div>
+    <div class="dsec dprompt"><h3>The goal you gave</h3><div class="card"><div class="gprompt ${longGoal && !full ? "clamped" : ""}" id="gprompt">${esc(gl)}</div>
+      ${longGoal ? `<button type="button" class="linkbtn" id="gtoggle" aria-expanded="${full}">${full ? "Show less" : "Show full goal"}</button>` : ""}</div></div>
+    <div class="dsec drest">
+    ${thread ? `<h3>Conversation so far</h3>${thread}` : ""}
+    ${(d.resume_log || []).length ? `<h3>Usage-limit history</h3><div class="card">${d.resume_log.map(e => `<div>${esc(e.at)} · ${esc(e.event)} · ${esc(e.reason)}</div>`).join("")}</div>` : ""}
     <h3>Agents</h3><div class="card tree">${tree(events, d.processes, d.status)}</div>
     ${(d.files || []).length ? `<h3>Files from this goal</h3><div class="card"><div class="flist">${d.files.map(f =>
       fileRow(d.files_key, f.path, f.path, f.size, f.mtime)).join("")}</div></div>` : ""}
-    ${d.answer ? `<h3>Answer</h3><div class="card md">${md(d.answer)}</div>` : ""}
     ${(d.learned || []).length ? `<h3>Learned from this goal</h3><div class="card">${d.learned.map(x =>
       `<div>${esc({add: "New", reinforce: "Confirmed", revise: "Updated", retire: "Retired"}[x.op] || x.op)}: ${esc(x.text)}</div>`).join("")}</div>` : ""}
     ${c ? `<h3>Council</h3><div class="card"><b>${esc(c.decision.toUpperCase())}</b> — ${mdInline(c.summary)}<div class="hats">${hats}</div></div>` : ""}
-    <h3>Activity</h3><div class="card feed">${events.map((e, i) => line(e, i)).filter(Boolean).map(l => `<div>${l}</div>`).join("") || "waiting…"}</div>`;
+    <h3>Activity</h3><div class="card feed">${events.map((e, i) => line(e, i)).filter(Boolean).map(l => `<div>${l}</div>`).join("") || "waiting…"}</div>
+    </div>`;
+  const gt = document.getElementById("gtoggle");
+  if (gt) gt.onclick = () => { promptFull[d.id] = !promptFull[d.id]; const on = promptFull[d.id];
+    document.getElementById("gprompt").classList.toggle("clamped", !on);
+    gt.textContent = on ? "Show less" : "Show full goal"; gt.setAttribute("aria-expanded", String(on)); };
   const cancel = document.getElementById("cancel");
   if (cancel) cancel.onclick = async () => { cancel.disabled = true;
     await api(`/api/goals/${selected}/cancel`, {method: "POST"}); tick(); };
@@ -527,14 +683,20 @@ async function refreshDetail() {
 // The question / reply box lives outside the part that re-renders every tick, so
 // what you're typing isn't wiped.
 let talkKey = null;
+let promptFull = {};
+let installWaiting = [];
+function installWaitHtml(list) {
+  return (list || []).map(w => `<p class="why install-waiting"><b>Install waiting:</b> goal ${esc(w.goal)} is waiting for your answer${w.question ? ": " + esc(shortText(w.question, 120)) : ""}${w.timeout_at ? " · until " + esc(new Date(w.timeout_at).toLocaleString()) : ""}. The upgrade installs when you answer, the question times out, or you cancel that goal.</p>`).join("");
+}
 function renderTalk(d) {
   const finished = !ACTIVE.includes(d.status);
-  const key = `${d.id}|${d.question || ""}|${finished}|${!!d.continuation_active}|${d.rating}|${d.feedback || ""}`;
+  const key = `${d.id}|${d.question || ""}|${JSON.stringify(installWaiting.filter(w => w.goal === d.id))}|${finished}|${!!d.continuation_active}|${d.rating}|${d.feedback || ""}`;
   if (key === talkKey) return; talkKey = key;
   const el = document.getElementById("d-talk");
+  const iw = installWaitHtml(installWaiting.filter(w => w.goal === d.id));
   if (d.question && d.questions && d.questions.length) {
     const qs = d.questions;
-    el.innerHTML = `<div class="card ask talk"><div><b>${esc(d.asked_by)} asks you:</b></div>
+    el.innerHTML = `${iw}<div class="card ask talk"><div><b>${esc(d.asked_by)} asks you:</b></div>
       ${qs.map((q, i) => `<div class="q"><div class="md">${md(q.question)}</div>
         ${(q.images || []).length && d.files_key ? `<div class="thumbs">${q.images.map(path =>
           `<a href="${fileUrl(d.files_key, path)}" target="_blank" rel="noopener noreferrer"><img src="${fileUrl(d.files_key, path)}" alt="${esc(path)}" title="${esc(path)}"></a>`).join("")}</div>` : ""}
@@ -561,7 +723,7 @@ function renderTalk(d) {
     document.getElementById("t-go").onclick = send;
     return;
   } else if (d.question) {
-    el.innerHTML = `<div class="card ask talk"><div><b>${esc(d.asked_by)} asks you:</b></div>
+    el.innerHTML = `${iw}<div class="card ask talk"><div><b>${esc(d.asked_by)} asks you:</b></div>
       <div class="md">${md(d.question)}</div>
       <textarea id="t-in" placeholder="Your answer…"></textarea>
       <div class="row"><span style="flex:1"></span><button id="t-go">Send answer</button></div></div>`;
@@ -629,8 +791,8 @@ async function talkSend(path, body, then) {
 }
 
 function select(id) { selected = id; talkKey = null; openItems.clear(); tick(); }
-document.getElementById("new").onsubmit = async ev => {
-  ev.preventDefault();
+async function runGoal(ev) {  // the Run button and Ctrl/Cmd+Enter both come here
+  if (ev) ev.preventDefault();
   let goal = document.getElementById("goal").value.trim(); if (!goal) return;
   const picker = document.getElementById("files"), paths = [];
   for (const file of picker.files) {
@@ -642,10 +804,28 @@ document.getElementById("new").onsubmit = async ev => {
   if (paths.length) goal += "\n\nAttached files (in the workspace): " + paths.join(", ");
   const g = await api("/api/goals", {method: "POST", body: JSON.stringify(
     {goal, budget: parseFloat(document.getElementById("budget").value)})});
-  document.getElementById("goal").value = ""; picker.value = ""; select(g.id);
-};
+  document.getElementById("goal").value = ""; picker.value = ""; updateAttached(); growGoal(); select(g.id);
+}
+document.getElementById("new").onsubmit = runGoal;
+function updateAttached() {
+  const f = document.getElementById("files").files;
+  document.getElementById("file-names").textContent = f.length ? [...f].map(x => x.name).join(", ") : "or drop files here";
+}
+function growGoal() { const t = document.getElementById("goal"); t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight + 2, 320) + "px"; }
+document.getElementById("goal").addEventListener("input", growGoal);
+document.getElementById("attach-btn").onclick = () => document.getElementById("files").click();
+document.getElementById("files").onchange = updateAttached;
+(() => { const form = document.getElementById("new");
+  for (const t of ["dragenter", "dragover"]) form.addEventListener(t, e => { e.preventDefault(); form.classList.add("drag"); });
+  form.addEventListener("dragleave", e => { if (!form.contains(e.relatedTarget)) form.classList.remove("drag"); });
+  form.addEventListener("drop", e => { e.preventDefault(); form.classList.remove("drag");
+    const picker = document.getElementById("files"), dt = new DataTransfer();
+    [...picker.files, ...((e.dataTransfer && e.dataTransfer.files) || [])].forEach(f => dt.items.add(f));
+    picker.files = dt.files; updateAttached(); });
+})();
 document.getElementById("goal").addEventListener("keydown", e => {
-  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) document.getElementById("new").requestSubmit(); });
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); runGoal(); } });
 
 function loginView(st) {
   const msg = document.getElementById("cl-msg");
@@ -752,6 +932,8 @@ function connView(li) {
   for (const kind of ["profile", "post"]) {
     const st = li[kind], el = document.getElementById("c-" + kind);
     el.className = "st " + (st.connected ? "done" : "queued");
+    const stp = document.getElementById("steps-" + kind), was = stp.dataset.conn;
+    if (was !== String(!!st.connected)) { stp.open = !st.connected; stp.dataset.conn = String(!!st.connected); }
     el.textContent = st.connected ? "connected" + (st.name ? " as " + st.name : "") +
       (st.expires ? " · until " + new Date(st.expires * 1000).toLocaleDateString() : "") : "not connected";
   }
@@ -766,6 +948,19 @@ const SELF_STATUS = {installed: "done", restarting: "running", approved: "queued
   awaiting_approval: "running", asking: "running", expired: "cancelled", superseded: "cancelled",
   rolling_back: "running", rolled_back: "cancelled", declined: "cancelled", failed: "failed",
   rollback_failed: "failed"};
+document.addEventListener("click", async ev => {  // goal page and Settings: open a stored diff
+  const a = ev.target.closest && ev.target.closest("a[data-diffid]");
+  if (!a) return;
+  ev.preventDefault();
+  const r = await fetch(`/api/self/${encodeURIComponent(a.dataset.diffid)}/diff`,
+                        {headers: {"Authorization": "Bearer " + token}});
+  if (!r.ok) { alert("No stored diff for that upgrade."); return; }
+  window.open(URL.createObjectURL(new Blob([await r.text()], {type: "text/plain"})), "_blank");
+});
+function autoNote(protectedList, newDeps) {
+  const names = (protectedList || []).map(p => String(p).replace(/ \(.*$/, ""));
+  return `Installed automatically. Changed safety-critical files: ${names.length ? esc(names.join(", ")) : "none"}. New packages: ${(newDeps || []).length ? esc(newDeps.join(", ")) : "none"}. Dependency lines that could not be checked are recorded here, not installed.`;
+}
 function selfView(o, st) {
   const el = document.getElementById("c-self"), on = document.getElementById("c-self-on");
   on.checked = !!o.self_upgrade; on.disabled = !st.available;
@@ -773,11 +968,11 @@ function selfView(o, st) {
   el.textContent = !st.available ? "only in the installed system" : o.self_upgrade ? "on" : "off";
   const h = st.history || [];
   const canRoll = h.some(x => ["installed", "restarting"].includes(x.status) && x.backup);
-  document.getElementById("self-hist").innerHTML = (st.pending ? `<p class="why">An approved upgrade installs when no goal is running.</p>` : "")
+  document.getElementById("self-hist").innerHTML = (st.pending ? `<p class="why">An approved upgrade installs when no goal is running.</p>` + installWaitHtml(installWaiting) : "")
     + (h.length ? `<h4>Upgrades</h4>` + h.map(x => `<div class="lesson"><div><span class="st ${SELF_STATUS[x.status] || "queued"}">${esc(x.status.replace("_", " "))}</span>
-        <span class="dim">${esc(x.id)}</span> ${mdInline(x.summary.split("\n")[0].slice(0, 200))}</div>
-        <div class="why">${(x.changes || []).length} files changed${x.protected && x.protected.length ? " · touched safety-critical code" : ""}${x.note ? " · " + esc(x.note) : ""}
-        ${x.diff ? ` · <a href="#" data-diff="${esc(x.diff)}">diff</a>` : ""}</div>
+        <span class="dim">${esc(x.id)}</span>${x.auto ? ` <span class="st done">${["installed","restarting"].includes(x.status) ? "auto-installed" : "auto-approved, installs when idle"} (approved automatically)</span>` : ""} ${mdInline(x.summary.split("\n")[0].slice(0, 200))}</div>
+        <div class="why">${(x.changes || []).length} files changed${x.auto ? " · " + autoNote(x.protected, (x.new_dependencies || []).concat(x.dependencies_unchecked ? ["(dependency lines that could not be checked)"] : [])) : (x.protected && x.protected.length ? " · touched safety-critical code" : "")}${x.note ? " · " + esc(x.note) : ""}
+        ${x.diff ? ` · <a href="#" data-diff="${esc(x.diff)}">files</a> · <a href="#" data-diffid="${esc(x.id)}">view diff</a>` : ""}</div>
         ${x.status === "awaiting_approval" ? `<div class="why">Tests passed. Waiting for you until ${esc(new Date((x.expires || 0) * 1000).toLocaleDateString())}.</div>
           <div class="row"><span style="flex:1"></span><button class="ghost" data-dismiss="${esc(x.id)}">Don't install</button>
           <button data-install="${esc(x.id)}">Install</button></div>` : ""}</div>`).join("") : "")
@@ -802,7 +997,21 @@ async function loadConn() {
   document.getElementById("c-par").value = String(o.max_parallel_goals || 2);
   document.getElementById("c-autoresume").checked = o.auto_resume_after_usage_limit !== false;
   document.getElementById("c-liauto").checked = o.linkedin_auto_publish === true;
+  document.getElementById("c-wait").value = String(o.approval_wait_hours ?? 24);
+  document.getElementById("c-decide").checked = o.agents_decide !== false;
+  document.getElementById("c-autoinst").checked = o.auto_install_upgrades !== false;
 }
+for (const [id, key] of [["c-decide", "agents_decide"], ["c-autoinst", "auto_install_upgrades"]])
+  document.getElementById(id).onchange = async ev => {
+    await api("/api/settings", {method: "POST", body: JSON.stringify({[key]: ev.target.checked})});
+    loadConn();
+  };
+document.getElementById("c-wait").onchange = async ev => {
+  const r = await api("/api/settings", {method: "POST",
+    body: JSON.stringify({approval_wait_hours: parseFloat(ev.target.value)})});
+  if (r.error) alert(r.error);
+  loadConn();
+};
 document.getElementById("c-liauto").onchange = async ev => {
   await api("/api/settings", {method: "POST",
     body: JSON.stringify({linkedin_auto_publish: ev.target.checked})});

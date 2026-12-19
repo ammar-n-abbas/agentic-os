@@ -49,9 +49,9 @@ from claude_agent_sdk import (
     tool,
 )
 
+from . import recovery
 from .config import TIERS
 from .council import StructuredOutputError
-from . import recovery
 from .llm import Backend, BudgetExceeded, RunHalted, UsageLimitHit
 from .usage_limit import is_usage_limit
 
@@ -158,12 +158,27 @@ class SubscriptionBackend(Backend):
             **extra,
         )
 
-    def _record(self, pid: str, result: ResultMessage, kind: str) -> None:
-        cost = result.total_cost_usd or 0.0
+    def _record(self, pid: str, result: ResultMessage, kind: str,
+                tier_name: str | None = None) -> None:
+        # Two figures are logged: sdk_cost_usd (the Claude Code SDK's total_cost_usd, which
+        # uses its own price table and prices cache writes/thinking itself) and
+        # token_cost_usd (our estimate from the token counts at config.TIERS list prices).
+        # The BUDGET uses the HIGHER of the two (cost_usd), so it is never lower than before.
+        sdk_cost = result.total_cost_usd or 0.0
+        usage = getattr(result, "usage", None)
+        role = self.role_of(pid)
+        tier = TIERS.get(tier_name or role or "")
+        token_cost = self.token_cost_usd(tier, usage)
+        cost = max(sdk_cost, token_cost)
         self.add_cost(cost)
+        mu = getattr(result, "model_usage", None)
         self.audit.log(kind, pid=pid, subtype=result.subtype, turns=result.num_turns,
-                       cost_usd=round(cost, 6), spent_usd=round(self.spent_usd, 6),
-                       is_error=result.is_error)
+                       cost_usd=round(cost, 6), sdk_cost_usd=round(sdk_cost, 6),
+                       token_cost_usd=round(token_cost, 6), budget_figure="max(sdk,token)",
+                       model_usage=mu if isinstance(mu, dict) else None,
+                       spent_usd=round(self.spent_usd, 6),
+                       is_error=result.is_error, role=self.role_of(pid),
+                       **self.usage_fields(getattr(result, "usage", None)))
 
     def _run_session(self, session):
         """Run one SDK session; a usage-limit error becomes UsageLimitHit."""
@@ -171,7 +186,7 @@ class SubscriptionBackend(Backend):
             return asyncio.run(session())
         except RunHalted:
             raise
-        except Exception as e:  # noqa: BLE001 - only usage limits are translated
+        except Exception as e:
             if is_usage_limit(str(e)):
                 self.audit.log("usage_limit", error=str(e)[:300])
                 raise UsageLimitHit(str(e)) from e
@@ -208,6 +223,7 @@ class SubscriptionBackend(Backend):
 
     def run_agent(self, kernel: Kernel, proc: Process, message: str) -> str:
         self.check_budget()
+        self.note_role(proc.pid, proc.role)
         # Each call gets a fresh allowance: handing out only what was left of a running
         # total gave later revise rounds / continuations 1 or 6 turns and they died.
         remaining_turns = recovery.turns_for_call(kernel.limits.max_turns_per_agent, proc.turns)
@@ -287,7 +303,7 @@ class SubscriptionBackend(Backend):
         result = self._run_session(session)
         if result is None:
             raise RuntimeError(f"{pid}: session ended without a result")
-        self._record(pid, result, "llm_call")
+        self._record(pid, result, "llm_call", tier_name=getattr(self, "_tier_hint", {}).get(pid))
         if result.is_error:
             self._raise_if_usage_limit(result)
             if result.subtype == "error_max_budget_usd":
@@ -311,6 +327,7 @@ class SubscriptionBackend(Backend):
                    output_format: dict, max_tokens: int = 4000) -> dict:
         """JSON answer with no tools. Empty/invalid output is retried once with a
         stricter prompt, then raises StructuredOutputError (never returns {})."""
+        self.__dict__.setdefault("_tier_hint", {})[pid] = tier_name
         for attempt in (1, 2):
             self.check_budget()
             options = self._options(tier_name=tier_name, system=system,

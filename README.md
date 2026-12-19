@@ -19,58 +19,19 @@ minutes of agent time and 13 agents. Nobody wrote any of its code by hand.
 
 ### How a goal flows
 
-```mermaid
-flowchart TD
-    U(["👤 <b>You</b><br/>a goal + a budget<br/><small>dashboard · CLI · schedule</small>"])
-
-    subgraph TEAM["🧑‍💼 Agent team"]
-        direction LR
-        M["<b>Manager</b> · Opus<br/>plans + delegates,<br/><i>never writes files</i>"]
-        S["<b>Seniors</b> · Sonnet<br/>build, test, shell, web"]
-        J["<b>Juniors</b> · Haiku<br/>narrow, well-defined tasks"]
-        M --> S --> J
-    end
-
-    subgraph KERNEL["⚙️ Kernel: every action is a checked syscall"]
-        direction LR
-        K1["permission<br/>check per role"] ~~~ K2["budget cap<br/>per goal"] ~~~ K3["audit log<br/>tokens + cost"] ~~~ K4["sandboxed<br/>shell + browser"] ~~~ K5[("memory +<br/>lessons")]
-    end
-
-    subgraph COUNCIL["🎩 Six Thinking Hats council"]
-        direction LR
-        H["<b>5 critics in parallel</b><br/>⚪ facts · 🔴 intuition<br/>⚫ risks · 🟡 value<br/>🟢 alternatives"] --> BL{"🔵 <b>Blue</b> · Opus<br/>verdict"}
-    end
-
-    U --> TEAM
-    TEAM <-.->|syscalls| KERNEL
-    TEAM ==>|"report + evidence"| COUNCIL
-    BL -->|"revise: feedback to the same worker"| TEAM
-    BL ==>|approve| OUT(["📬 <b>Answer + files</b><br/>back to you"])
-
-    classDef you fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff
-    classDef team fill:#1e293b,stroke:#60a5fa,color:#f8fafc
-    classDef kern fill:#111827,stroke:#6b7280,color:#e5e7eb
-    classDef gate fill:#3b2f0b,stroke:#f59e0b,color:#fef3c7
-    class U,OUT you
-    class M,S,J team
-    class K1,K2,K3,K4,K5 kern
-    class H,BL gate
-```
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/goal-flow-dark.png">
+  <img src="docs/diagrams/goal-flow-light.png" alt="How a goal flows: you give a goal to the agent team (manager, seniors, juniors); every action is a kernel syscall (permissions, budget, audit log, sandbox, memory); reports go to the Six Thinking Hats council, whose Blue hat approves or sends the work back for revision; the answer and files come back to you." width="760">
+</picture></p>
 
 ### How it upgrades itself
 
-```mermaid
-flowchart LR
-    A["Agents edit their own source<br/><code>workspace/agentic-os/</code>"] --> B["propose_upgrade"]
-    B --> C["Snapshot + diff<br/>outside the workspace"]
-    C --> D{"Full test suite<br/>in the sandbox"}
-    D -->|fail| A
-    D -->|pass| E["Approved<br/>auto-install setting on,<br/>or your click when off"]
-    E --> F["Install when idle<br/>backup first"]
-    F --> G{"New agentd answers<br/>within 90 s?"}
-    G -->|yes| H(["✅ Running new version<br/>diff + Roll back in Settings"])
-    G -->|no| I(["↩️ Watchdog restores<br/>the backup"])
-```
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/self-upgrade-dark.png">
+  <img src="docs/diagrams/self-upgrade-light.png" alt="How Agentic OS upgrades itself: agents edit their own source, propose an upgrade, it is snapshotted and tested in a sandbox, auto-approved when tests pass, installed when idle with a backup, and rolled back by a watchdog if the new version does not answer within 90 seconds." width="760">
+</picture></p>
+
+<sub>Diagram sources (Mermaid): [goal-flow.mmd](docs/diagrams/goal-flow.mmd) · [self-upgrade.mmd](docs/diagrams/self-upgrade.mmd)</sub>
 
 ## How the team is organised
 
@@ -365,8 +326,16 @@ Context moves through explicit channels:
   - The dashboard shows clickable options, with the agent's recommendation first, and
     a box to type your own answer. The goal is marked "needs you".
   - In the console, type the answer.
-  - If nobody answers within 30 minutes, the agent goes ahead and says what it
-    assumed.
+  - **By default they don't ask.** The setting `agents_decide` (Settings, on by
+    default) makes `ask_user` return at once: the agent picks the safest reasonable
+    option and lists every assumption in an "Assumptions" section of its final report.
+    If it truly needs something only you have (a password, token, payment, login), it
+    stops that part and says exactly what it needs. Each such question is logged
+    (`ask_user_auto_decided`). A LinkedIn Publish and desktop or other approvals are not affected: they still ask.
+    (Upgrades no longer ask when `auto_install_upgrades` is on, see Self-upgrade.)
+  - With `agents_decide` off, or for anything that still asks, the wait is the setting
+    `approval_wait_hours` (default 24, 0.5 to 168). After that the agent goes ahead and
+    says what it assumed.
   - With `aos run` in a terminal, the question appears there.
 - **They advise, not just execute.** When a goal can't be done as asked, the manager
   is told to find the realistic ways forward, recommend one, and let you choose. The
@@ -509,7 +478,29 @@ where agentd is an installed package that systemd restarts. Code: `selfupgrade.p
 4. **Your controls.** The dashboard's **Settings** panel turns self-upgrade on or
    off, lists the upgrades with their diffs, and has **Roll back the last upgrade**.
 
-**If you aren't there to answer.** The question waits 30 minutes. An upgrade that passed its
+**You don't have to approve most upgrades.** The setting `auto_install_upgrades` (Settings >
+Self-upgrade, on by default): once the tests pass on the snapshot, the upgrade is approved
+without a question (audit event `upgrade_approved` with `auto: true`; the goal page and
+Settings > Self-upgrade say "approved automatically"). It installs when no goal is running,
+with the same backup and watchdog rollback, and **Roll back the last upgrade** works as ever.
+This holds **even when the upgrade changes safety-critical files** (`proposal["protected"]`,
+including approval code) or adds new PyPI packages or a dependency line that can't be read with
+certainty: you decided to automate and not be asked. Instead the audit event records
+`protected` (the changed protected files), `new_dependencies` and `diff`, and the goal page and
+Settings > Self-upgrade say e.g. "Installed automatically. Changed safety-critical files:
+kernel.py, selfupgrade.py. New packages: none." with a link to the diff. Safeguards that stay:
+the full suite must pass, the backup, the watchdog rollback, the 7-day history and the Roll back
+button. With `auto_install_upgrades` **off** it asks Install / Don't install as before.
+A goal that is only waiting
+for your answer (e.g. a LinkedIn Publish, up to `approval_wait_hours`) doesn't hold new
+goals back, but an approved upgrade installs only after it ends, because a restart would
+lose its question. While that holds an install back, the status field `install_waiting_on`
+(`[{goal, question, timeout_at}]`, otherwise `null`) is set and the goal page and
+Settings > Self-upgrade show **Install waiting: goal X is waiting for your answer**; the install
+proceeds when you answer, the question times out, or you cancel that goal. Public LinkedIn posts always ask (`linkedin_post`; the opt-in
+`linkedin_auto_publish` is unchanged).
+
+**If you aren't there to answer.** The question waits `approval_wait_hours` (default 24). An upgrade that passed its
 tests and wasn't answered is kept (status *awaiting approval*, 7 days) with the SHA-256 of its
 snapshot. In **Settings > Self-upgrade** it has **Install** and **Don't install** buttons;
 no new goal is needed. Install needs the same dashboard token as every other action, and is
@@ -549,6 +540,15 @@ waits for your Publish click, unless you turn on the opt-in Settings switch **Li
   can't carry it; like the existing endpoints there is no Origin check). Code: `agentic_os/schedules.py`, `Daemon.check_schedules`.
 
 ## Always on: agentd, the console and the dashboard
+
+### The dashboard at a glance
+
+- **Needs you:** a yellow "N need you" badge in the top bar (and "(N) Agentic OS" in the browser tab) and a pinned "Needs you (N)" section at the top of the goal list: goals with a waiting question or a LinkedIn Publish / upgrade Install approval, and upgrades waiting for Install in Settings.
+- **Goal list:** one line per goal with a short title (made from the goal text, no model call; "Continue..." goals show the original title plus "(continued)"), a search box, a filter, and Today / This week / Older groups.
+- **Goal page:** the question or the answer comes first; the goal text follows with its original line breaks, collapsed to a few lines ("Show full goal").
+- **New goal box:** bigger; **Attach files** or drag files onto it; **Ctrl+Enter** runs; **Budget $** is the spending cap for that goal in API-equivalent dollars.
+- **Settings:** grouped as Connections / Approvals and autonomy / Budget and parallel goals / Self-upgrade; setup steps fold away once a service is connected.
+
 
 `aos run` handles one goal in the foreground. To run Agentic OS as a service:
 
@@ -685,7 +685,7 @@ image/vm.sh stop          # (reset = also discard the VM's changes)
 ## Tests
 
 ```bash
-env -u PYTHONPATH .venv/bin/python -m pytest -q tests   # 638 tests
+env -u PYTHONPATH .venv/bin/python -m pytest -q tests   # 813 tests
 ```
 
 The tests use a scripted fake client, so they make no API calls and cost nothing.

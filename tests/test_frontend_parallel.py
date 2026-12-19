@@ -99,7 +99,7 @@ def test_new_ui_text_is_escaped():
     assert 'title="${esc(g.pause_reason' in HTML
     assert "esc(whenBoth(g.resume_at))" in HTML
     assert "esc(d.pause_reason" in HTML and "esc(whenBoth(d.resume_at))" in HTML
-    assert "esc(shortText(byId[id] ? byId[id].goal : id, 24))" in HTML
+    assert "esc(shortText(byId[id] ? goalTitle(byId[id]) : id, 28))" in HTML
     assert "esc(shortText(g.goal, 40))" in HTML and "esc(shortText(g.question, 80))" in HTML
     # header banners use textContent, never innerHTML
     assert 'hp.textContent' in HTML and 'ins.textContent' in HTML

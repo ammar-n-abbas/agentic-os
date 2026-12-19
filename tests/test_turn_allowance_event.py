@@ -27,10 +27,20 @@ def _stub_sdk(monkeypatch):
     sdk.query = lambda **k: None
     sdk.tool = lambda *a, **k: (lambda f: f)
     monkeypatch.setitem(sys.modules, "claude_agent_sdk", sdk)
-    monkeypatch.delitem(sys.modules, "agentic_os.subscription", raising=False)
+    # Record the ORIGINAL sys.modules entry and package attribute BEFORE importing. The
+    # import itself fills both with the stubbed module, so an undo recorded after it
+    # would "restore" the stub and leak it into later tests.
+    monkeypatch.setitem(sys.modules, "agentic_os.subscription",
+                        sys.modules.get("agentic_os.subscription"))
+    del sys.modules["agentic_os.subscription"]  # fresh import below, against the stub
     import importlib
 
     import agentic_os
+    # Record the package attribute BEFORE importing: the import itself sets
+    # agentic_os.subscription to the stubbed module, and an undo recorded after that
+    # would "restore" the stub and leak it into later tests.
+    monkeypatch.setattr(agentic_os, "subscription", getattr(agentic_os, "subscription", None),
+                        raising=False)
     mod = importlib.import_module("agentic_os.subscription")
     # register undo for both places the stubbed module is reachable from, so it never leaks
     monkeypatch.setitem(sys.modules, "agentic_os.subscription", mod)

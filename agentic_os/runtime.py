@@ -24,6 +24,9 @@ PKG = Path(__file__).parent
 RUNTIME_DIR = PKG / "runtime_image"
 SECCOMP = PKG / "seccomp.json"
 OUTPUT_LIMIT = 30_000
+# Cap for failing / timed-out commands (head + tail + every error-like line are kept).
+# The kernel sets this from Limits.shell_fail_chars.
+FAIL_OUTPUT_LIMIT = 30_000
 
 
 # Kill every child of the session's bash ($1), via /proc so it needs no procps.
@@ -42,7 +45,8 @@ class RuntimeError_(RuntimeError):
 def clip(text: str, limit: int = OUTPUT_LIMIT) -> str:
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n[output cut: showing {limit} of {len(text)} chars]"
+    from .trim import trim_text  # keeps head, tail and error lines (not just the head)
+    return trim_text(text, limit)
 
 
 def ensure_image(image: str) -> None:
@@ -178,10 +182,11 @@ class ShellSession:
                 self.close()
                 note += "[the shell was unresponsive and has been restarted]\n"
             return (f"{note}exit=timeout after {timeout:.0f}s: the running process was killed "
-                    f"(later commands on the same line still ran)\n{clip(out)}")
+                    f"(later commands on the same line still ran)\n{clip(out, FAIL_OUTPUT_LIMIT)}")
         if code is None:
             self.close()
-        return f"{note}exit={code}\n{clip(out)}"
+        # A failing command gets a bigger cap, and error-like lines are always kept.
+        return f"{note}exit={code}\n{clip(out, OUTPUT_LIMIT if code == 0 else FAIL_OUTPUT_LIMIT)}"
 
     def _send_tail(self, timeout: float) -> tuple[int | None, str, bool]:
         """After a kill: read the rest of the output up to the pending marker."""

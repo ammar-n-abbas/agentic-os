@@ -54,6 +54,7 @@ from .config import Settings
 from .connectors import ConnectorError, LinkedIn, Secrets
 from .learning import Lessons, episode_text, reflect
 from .login import ClaudeLogin, claude_signed_in
+from .titles import goal_title
 from .schedules import ScheduleStore, due_slot
 from .usage_limit import is_usage_limit, iso, resume_time
 
@@ -72,6 +73,8 @@ SANDBOX_CSP = ("sandbox allow-scripts allow-forms allow-modals allow-popups "
 THREAD_TURNS = 6  # earlier turns a follow-up's agents see
 THREAD_ANSWER_CHARS = 3000
 MAX_PARALLEL_RANGE = (1, 4)
+APPROVAL_WAIT_RANGE = (0.5, 168.0)  # hours a question to the user waits
+DEFAULT_APPROVAL_WAIT_HOURS = 24.0
 DEFAULT_PARALLEL = 2
 ACTIVE = {"queued", "running", "paused"}  # not finished yet
 INSTALL_GRACE = 600  # seconds before an install that never restarted agentd is given up
@@ -128,7 +131,7 @@ def outside_actions(saved) -> list:
 class Daemon:
     def __init__(self, home: Path, *, backend: str = "subscription", budget: float = 2.0,
                  desktop: str | None = None, web: bool = True, make_client=None,
-                 kernel_factory=None, answer_timeout: float = 1800,
+                 kernel_factory=None, answer_timeout: float | None = None,
                  learn: bool = True, reflect_backend=None, shell_network: bool = False,
                  self_upgrade: bool | None = None, selfup=None, clock=time.time):
         self.home = home.resolve()
@@ -141,8 +144,11 @@ class Daemon:
         self.web = web
         self.make_client = make_client
         self.kernel_factory = kernel_factory  # tests inject a fake
-        self.answer_timeout = answer_timeout  # how long agents wait for the user
+        # How long a question to the user waits. None = the setting approval_wait_hours
+        # (read live); a number is an override for tests.
+        self._answer_timeout_override = answer_timeout
         self._pending: dict[str, tuple[threading.Event, dict]] = {}  # goal id -> answer
+        self._deadlines: dict[str, float] = {}  # goal id -> when its open question times out
         self.token = self._load_token()
         self.login = ClaudeLogin()
         self.linkedin = LinkedIn(Secrets(self.state / "connections.json"))
@@ -172,7 +178,14 @@ class Daemon:
                         "max_parallel_goals": DEFAULT_PARALLEL,
                         "auto_resume_after_usage_limit": True,
                         # Opt-in: scheduled goals' linkedin_post skips the Publish click.
-                        "linkedin_auto_publish": False}
+                        "linkedin_auto_publish": False,
+                        # How long any question that still goes to the user waits (hours).
+                        "approval_wait_hours": DEFAULT_APPROVAL_WAIT_HOURS,
+                        # A tested upgrade installs without asking (unless it touches safety-
+                        # critical files or adds PyPI packages).
+                        "auto_install_upgrades": True,
+                        # ask_user answers itself: agents decide and list assumptions.
+                        "agents_decide": True}
         self.selfup = selfup  # tests inject one
         if self.selfup is None and self_upgrade:
             from .selfupgrade import SelfUpgrade
@@ -202,7 +215,45 @@ class Daemon:
             if not lo <= n <= hi:
                 raise ValueError(f"max_parallel_goals must be from {lo} to {hi}")
             return n
+        if key == "approval_wait_hours":
+            lo, hi = APPROVAL_WAIT_RANGE
+            if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+                raise ValueError(f"approval_wait_hours must be a number from {lo} to {hi}")
+            try:
+                h = float(str(value).strip()) if isinstance(value, str) else float(value)
+            except ValueError:
+                raise ValueError(f"approval_wait_hours must be a number from {lo} to {hi}") from None
+            if h != h:  # NaN
+                raise ValueError(f"approval_wait_hours must be a number from {lo} to {hi}")
+            return min(max(h, lo), hi)  # clamp: below lo -> lo, above hi -> hi
         return bool(value)
+
+    @property
+    def answer_timeout(self) -> float:
+        """Seconds a question to the user waits (the setting approval_wait_hours)."""
+        if self._answer_timeout_override is not None:
+            return self._answer_timeout_override
+        return float(self.options.get("approval_wait_hours",
+                                      DEFAULT_APPROVAL_WAIT_HOURS)) * 3600
+
+    def install_waiting_on(self) -> list | None:
+        """None normally. When an approved upgrade is pending and the only thing holding
+        the install back is running goals that wait for a user answer: one entry per
+        such goal: {goal, question, timeout_at}."""
+        if self.selfup is None or self.installing or self.selfup.pending() is None:
+            return None
+        with self._lock:
+            if not self.all_running_waiting():
+                return None
+            return [{"goal": i, "question": (self.goals[i].question or "")[:200],
+                     "timeout_at": iso(self._deadlines.get(i))}
+                    for i in sorted(self.running)] or None
+
+    def all_running_waiting(self) -> bool:
+        """True when goals are running and every one only waits for a user answer."""
+        with self._lock:
+            return bool(self.running) and all(
+                i in self.goals and self.goals[i].question for i in self.running)
 
     def auto_publish_allowed(self, g: Goal) -> bool:
         """True only for a goal queued by a schedule (incl. Run now) while the opt-in
@@ -331,6 +382,7 @@ class Daemon:
         """A goal as the API shows it."""
         out = asdict(g)
         out["continuation_active"] = self.continuation_of(g.id) is not None
+        out["title"] = goal_title(g, self.goals)
         return out
 
     # -- conversation -------------------------------------------------------------
@@ -416,11 +468,13 @@ class Daemon:
             with self._lock:
                 g.question, g.asked_by, g.questions = question, pid, questions
                 self._pending[g.id] = (event, box)
+                self._deadlines[g.id] = self.clock() + self.answer_timeout
                 self._save()
             event.wait(self.answer_timeout)
             with self._lock:
                 g.question = g.asked_by = g.questions = None
                 self._pending.pop(g.id, None)
+                self._deadlines.pop(g.id, None)
                 self._save()
             return box.get("answer")
         return ask
@@ -675,8 +729,13 @@ class Daemon:
                 return None
             if self.queue_paused_until is not None and now < self.queue_paused_until:
                 return None
-            if self.selfup is not None and self.selfup.pending() is not None:
-                return None  # let the running goals drain, then install
+            if self.selfup is not None and self.selfup.pending() is not None \
+                    and not self.all_running_waiting():
+                # let the running goals drain, then install. A goal that only waits for
+                # the user's answer (e.g. a LinkedIn Publish, up to approval_wait_hours)
+                # doesn't hold the queue; it can't be restarted mid-question, so the
+                # install itself still waits for it.
+                return None
             # a due parked goal is released BEFORE newer queued goals can take the slot
             self._resume_due(lift_pause=False)
             queued = sorted((g for g in self.goals.values()
@@ -767,6 +826,9 @@ class Daemon:
                       connectors=self.linkedin, lessons=self.lessons,
                       selfup=self._selfup_for_goal(), introspect=self.report,
                       others=lambda: self.other_goals(g.id),
+                      agents_decide=lambda: self.options.get("agents_decide") is True,
+                      auto_install=lambda: self.options.get("auto_install_upgrades") is True,
+                      approval_wait_hours=lambda: self.answer_timeout / 3600,
                       auto_publish=lambda: self.auto_publish_allowed(g),
                       auto_publish_mark=lambda what: self.mark_auto_published(g, what))
 
@@ -884,6 +946,16 @@ class Daemon:
                 "max_schedules": MAX_SCHEDULES, "max_budget": MAX_BUDGET,
                 "busy": [s.id for s in self.schedules.all() if self._schedule_busy(s.id)]}
 
+    def _upgrades_waiting(self) -> list[dict]:
+        try:
+            items = self.selfup.history() if self.selfup else []
+            return [{"id": str(x.get("id", "")),
+                     "summary": str(x.get("summary", "")).strip().split("\n")[0][:160],
+                     "status": "awaiting_approval"}
+                    for x in items if x.get("status") == "awaiting_approval"]
+        except Exception:
+            return []
+
     def summary(self) -> dict:
         pending = self.selfup.pending() if self.selfup else None
         with self._lock:
@@ -902,6 +974,9 @@ class Daemon:
                 "installing": self.installing,
                 "upgrade_pending": pending is not None and not self.installing,
                 "waiting_for": running if pending is not None else [],
+                "install_waiting_on": self.install_waiting_on(),
+                # read-only: upgrades kept for the user's Install click (id, short summary, status)
+                "upgrades_waiting": self._upgrades_waiting(),
                 "queue_paused_until": iso(until) if paused else None,
                 "queue_pause_reason": self.queue_pause_reason if paused else None,
                 "spent_usd": round(sum(g.spent_usd for g in goals), 4),
@@ -909,7 +984,8 @@ class Daemon:
                            ("id", "goal", "status", "spent_usd", "created", "started",
                             "finished", "verdict", "follow_up", "question", "schedule",
                             "resume_at", "pause_reason")},
-                           "continuation_active": self.continuation_of(g.id) is not None}
+                           "continuation_active": self.continuation_of(g.id) is not None,
+                           "title": goal_title(g, self.goals)}
                           for g in goals],
             }
 
@@ -1004,6 +1080,17 @@ class Daemon:
                             "enabled": bool(daemon.options.get("self_upgrade")),
                             "history": list(reversed(su.history()))[:20] if su else [],
                             "pending": su.pending() if su else None})
+                    if (method == "GET" and len(parts) == 4 and parts[:2] == ["api", "self"]
+                            and parts[3] == "diff"):
+                        # The stored diff of one upgrade (bearer-token checked above).
+                        entry = next((x for x in (daemon.selfup.history() if daemon.selfup
+                                                  else []) if x.get("id") == parts[2]), None)
+                        rel = (entry or {}).get("diff") or ""
+                        path = (daemon.workspace / rel).resolve()
+                        if (not entry or not rel or not path.is_file()
+                                or daemon.workspace.resolve() not in path.parents):
+                            return self._send(404, {"error": "no stored diff for that upgrade"})
+                        return self._send(200, path.read_bytes(), "text/plain; charset=utf-8")
                     if (method == "POST" and len(parts) == 4 and parts[:2] == ["api", "self"]
                             and parts[3] in ("install", "dismiss")):
                         # The user's click on an upgrade nobody answered in time (the

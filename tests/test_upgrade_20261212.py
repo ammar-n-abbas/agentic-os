@@ -50,7 +50,7 @@ class _B:
         self.systems = {}
 
     def structured(self, *, pid, tier_name, system, prompt, output_format):
-        self.systems[pid.split(":")[-1]] = system
+        self.systems[pid.split(":")[-1]] = system + prompt  # hat text now follows the dossier
         props = output_format["schema"]["properties"] if "schema" in output_format else {}
         if "decision" in props:
             return {"decision": "approve", "summary": "ok", "required_changes": []}

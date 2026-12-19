@@ -93,8 +93,48 @@ RELIABILITY_EVENTS = ("evidence_check", "evidence_fix_turn", "review_level_floor
 MAX_FIX_REASONS = 3
 
 
+TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
+              "cache_creation_input_tokens")
+
+
+def _add_role(role_tot: dict, e: dict) -> None:
+    """Add one llm_call/llm_session event to the per-role totals (missing fields count 0)."""
+    role = str(e.get("role") or "unknown")[:20]
+    t = role_tot.setdefault(role, {"calls": 0, "cost": 0.0, "with_tokens": 0,
+                                   **dict.fromkeys(TOKEN_KEYS, 0)})
+    t["calls"] += 1
+    try:
+        t["cost"] += float(e.get("cost_usd") or 0)
+    except (TypeError, ValueError):
+        pass
+    if any(isinstance(e.get(k), (int, float)) for k in TOKEN_KEYS):
+        t["with_tokens"] += 1
+        for k in TOKEN_KEYS:
+            v = e.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                t[k] += int(v)
+
+
+def role_lines(role_tot: dict) -> list[str]:
+    if not role_tot:
+        return []
+    out = [("Spend by agent role (from model-call events; tokens only where the "
+            "backend logged them): ")]
+    total = sum(t["cost"] for t in role_tot.values()) or 1.0
+    for r, t in sorted(role_tot.items(), key=lambda kv: -kv[1]["cost"]):
+        tok = (f" in={t['input_tokens']} out={t['output_tokens']} "
+               f"cache_read={t['cache_read_input_tokens']} "
+               f"cache_write={t['cache_creation_input_tokens']} "
+               f"({t['with_tokens']}/{t['calls']} calls had token counts)") \
+            if t["with_tokens"] else " (no token counts logged yet)"
+        out.append(f"  {r}: ${t['cost']:.2f} ({100 * t['cost'] / total:.0f}%), "
+                   f"{t['calls']} calls,{tok}")
+    return out
+
+
 def _audit_counts(run_dir: Path, calls: Counter, errors: Counter, flags: Counter,
-                  rel: Counter | None = None, fix_reasons: list | None = None) -> None:
+                  rel: Counter | None = None, fix_reasons: list | None = None,
+                  role_tot: dict | None = None) -> None:
     """Tally event/tool NAMES and error flags from a run's audit log. No arguments."""
     rel = Counter() if rel is None else rel
     path = run_dir / "audit.jsonl"
@@ -116,6 +156,9 @@ def _audit_counts(run_dir: Path, calls: Counter, errors: Counter, flags: Counter
             errors[name] += 1
         elif event == "shell" and str(e.get("exit")) not in ("0", ""):
             flags["shell_nonzero_exit"] += 1
+        elif event in ("llm_call", "llm_session"):
+            if role_tot is not None:
+                _add_role(role_tot, e)
         elif event in ("shell_denied", "llm_error", "tool_leak", "structured_empty"):
             flags[event] += 1
         elif event in RELIABILITY_EVENTS:
@@ -138,6 +181,7 @@ def build_report(goals: list[Any], run_dir: Callable[[str], Path], lessons: list
     costs: list[float] = []
     hats: dict[str, list[int]] = {}
     calls, errors, flags = Counter(), Counter(), Counter()
+    role_tot: dict = {}
     rel_total: Counter = Counter()
     lines: list[str] = []
     for i, g in enumerate(recent):
@@ -152,7 +196,7 @@ def build_report(goals: list[Any], run_dir: Callable[[str], Path], lessons: list
         for hat, s in scores.items():
             hats.setdefault(hat, []).append(s)
         rel, fix_reasons = Counter(), []
-        _audit_counts(rd, calls, errors, flags, rel, fix_reasons)
+        _audit_counts(rd, calls, errors, flags, rel, fix_reasons, role_tot)
         rel_total.update(rel)
         if i >= limit:
             continue
@@ -192,6 +236,7 @@ def build_report(goals: list[Any], run_dir: Callable[[str], Path], lessons: list
         if costs:
             out.append(f"Average cost of finished goals: ${sum(costs) / len(costs):.2f} "
                        f"(total ${sum(costs):.2f})")
+        out.extend(role_lines(role_tot))
         if hats:
             out.append("Council hat score averages (1-10): " + ", ".join(
                 f"{h}={sum(v) / len(v):.1f} (n={len(v)})" for h, v in sorted(hats.items())))
