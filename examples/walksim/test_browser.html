@@ -1,0 +1,8 @@
+<!doctype html><pre id=o>running...</pre><script src="sim.js"></script><script>
+// Browser shim so test_headless.js can run where node is unavailable. Open with ?gens=40&pop=32
+const q = new URLSearchParams(location.search); const out = [];
+window.run = async () => { const src = await (await fetch('test_headless.js')).text();
+  const log = console.log; console.log = (...a) => out.push(a.join(' '));
+  const require = () => WalkSim, process = { argv: ['', '', q.get('gens') || 150, q.get('pop') || 128, q.get('seed') || 1], exit() {} };
+  new Function('require', 'process', src)(require, process); console.log = log; document.getElementById('o').textContent = out.join('\n'); return out.join('\n'); };
+</script>

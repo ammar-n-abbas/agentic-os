@@ -1,0 +1,9 @@
+#!/bin/sh
+# Write the dashboard link, token included, to the serial console once agentd has
+# made its token. Port 7979 is the forward image/vm.sh sets up.
+for _ in $(seq 120); do
+    [ -s /home/agent/.aos/token ] && break
+    sleep 1
+done
+[ -s /home/agent/.aos/token ] || exit 0
+echo "AOS-DASHBOARD http://127.0.0.1:7979/?token=$(cat /home/agent/.aos/token)" > /dev/ttyS0

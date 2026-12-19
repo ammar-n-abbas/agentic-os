@@ -1,0 +1,11 @@
+#!/bin/sh
+# First boot: build the agents' shell image and pull the browser image, so the
+# first goal doesn't wait on a 1.5 GB download. (The kernel would also do this on
+# demand.) Runs as the agent user, which is in the docker group.
+set -e
+PKG=$(/opt/agentic-os/venv/bin/python -c 'import agentic_os, os; print(os.path.dirname(agentic_os.__file__))')
+docker image inspect aos-runtime:latest >/dev/null 2>&1 || \
+    docker build -q -t aos-runtime:latest "$PKG/runtime_image"
+docker image inspect mcr.microsoft.com/playwright/mcp:latest >/dev/null 2>&1 || \
+    docker pull -q mcr.microsoft.com/playwright/mcp:latest
+echo "agent runtime images ready"

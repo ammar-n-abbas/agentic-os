@@ -1,0 +1,14 @@
+[Unit]
+Description=Agentic OS: tell a VM host where the dashboard is
+After=agentd.service
+Wants=agentd.service
+
+[Service]
+Type=oneshot
+# Only in a virtual machine: there the serial port is a log file on the host
+# (image/vm.sh url reads it). On real hardware it could be a physical port.
+ExecCondition=/usr/bin/systemd-detect-virt --vm --quiet
+ExecStart=/opt/agentic-os/bin/aos-announce
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=Agentic OS daemon (agentd)
+Documentation=file:///opt/agentic-os/README.md
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+
+[Service]
+User=agent
+Group=agent
+WorkingDirectory=/home/agent
+Environment=HOME=/home/agent AOS_HOME=/home/agent PYTHONUNBUFFERED=1 LANG=C.UTF-8
+# 0.0.0.0 so the dashboard can be opened from another device on the LAN; every
+# API call still needs the token shown on the console.
+ExecStart=/opt/agentic-os/venv/bin/aos daemon --home /home/agent --host 0.0.0.0 --port 7878 --backend subscription
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

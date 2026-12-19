@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic OS</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --dim: #8b949e;
+    --accent: #7aa2f7; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --run: #58a6ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .5px; }
+  .chip { font: 12px var(--mono); color: var(--dim); border: 1px solid var(--line);
+          border-radius: 999px; padding: 2px 10px; }
+  .chip b { color: var(--text); font-weight: 600; }
+  main { display: grid; grid-template-columns: 360px 1fr; height: calc(100vh - 53px); }
+  aside { border-right: 1px solid var(--line); display: flex; flex-direction: column;
+          min-height: 0; }
+  form { padding: 16px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  textarea, input { width: 100%; background: var(--bg); color: var(--text);
+                    border: 1px solid var(--line); border-radius: 6px; padding: 8px;
+                    font: inherit; }
+  textarea { min-height: 84px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row label { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  button { background: var(--accent); color: #0e1116; border: 0; border-radius: 6px;
+           padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  #goals { overflow-y: auto; flex: 1; }
+  .goal { padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .goal:hover { background: #1b2230; }
+  .goal.sel { background: #1f2a3d; box-shadow: inset 3px 0 var(--accent); }
+  .goal .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+             overflow: hidden; }
+  .goal .m { font: 12px var(--mono); color: var(--dim); margin-top: 4px; }
+  .st { font: 11px var(--mono); padding: 1px 7px; border-radius: 4px;
+        border: 1px solid currentColor; }
+  .st.done { color: var(--ok); } .st.running { color: var(--run); }
+  .st.queued { color: var(--dim); } .st.paused { color: var(--warn); } .st.cancelled, .st.interrupted { color: var(--warn); }
+  .st.failed, .st.error, .st.halted, .st.budget_exceeded { color: var(--bad); }
+  section#detail { overflow-y: auto; padding: 20px 24px; min-height: 0; }
+  .empty { color: var(--dim); padding: 40px; text-align: center; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim);
+       margin: 24px 0 8px; }
+  .meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+          font: 12px var(--mono); color: var(--dim); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+          padding: 12px 14px; }
+  .tree { font: 13px var(--mono); }
+  .tree div { padding: 2px 0; }
+  .tree .model { color: var(--dim); }
+  .feed { font: 12px/1.6 var(--mono); max-height: 420px; overflow-y: auto; }
+  .feed div { white-space: pre-wrap; word-break: break-word; }
+  .feed .who { color: var(--accent); }
+  .feed .verdict { color: var(--warn); } .feed .err { color: var(--bad); }
+  .feed details { white-space: normal; } .feed summary { cursor: pointer; } .feed summary:hover { color: var(--text); }
+  .feed .more { font: 13px/1.5 system-ui, sans-serif; margin: 6px 0 10px 16px; padding: 8px 12px;
+                border-left: 2px solid var(--line); white-space: normal; }
+  .feed .more ul { margin: 4px 0; padding-left: 20px; }
+  .answer { white-space: pre-wrap; }
+  .md { white-space: normal; } .md p { margin: 0 0 10px; } .md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
+  .md h4 { margin: 14px 0 6px; font-size: 14px; } .md a { color: var(--accent); }
+  .md code { font: 12px var(--mono); background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+  .md pre { background: var(--bg); padding: 10px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+  .md pre code { padding: 0; }
+  .md table { border-collapse: collapse; margin: 0 0 10px; display: block; overflow-x: auto; }
+  .md th, .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  .md th { background: var(--bg); }
+  .q { display: grid; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .q:first-of-type { border-top: 0; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  button.opt { background: transparent; color: var(--text); border: 1px solid var(--line);
+               font-weight: 400; text-align: left; }
+  button.opt:hover { border-color: var(--accent); }
+  button.opt.on { border-color: var(--accent); background: #1f2a3d; }
+  .hats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .hat { font: 12px var(--mono); border-radius: 4px; padding: 2px 8px;
+         border: 1px solid var(--line); }
+  .hat i { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+           margin-right: 6px; vertical-align: middle; border: 1px solid #666; }
+  #claude { padding: 14px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 8px;
+             background: #2a2111; }
+  #claude a { color: var(--accent); word-break: break-all; }
+  #claude .why { color: var(--dim); font-size: 12px; }
+  .ask { border-color: var(--warn); }
+  .ask b { color: var(--warn); }
+  .talk { display: grid; gap: 8px; margin-top: 16px; }
+  .turn { border-left: 2px solid var(--line); padding: 4px 0 4px 12px; margin-bottom: 10px; }
+  .turn .u { font-weight: 600; } .turn .a { color: var(--dim); white-space: pre-wrap; }
+  .need { color: var(--warn); font: 11px var(--mono); }
+  .files { font: 12px var(--mono); color: var(--dim); }
+  .panel { max-width: 800px; margin: 24px auto; padding: 0 20px; display: grid; gap: 16px; }
+  .panel .why, #claude .why, .talk .why { color: var(--dim); }
+  .panel select { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+                  border-radius: 6px; padding: 6px; }
+  .panel label input { width: auto; }
+  .lesson { display: grid; gap: 6px; margin-bottom: 10px; }
+  .lesson.retired { opacity: .55; }
+  .lesson .meta button { padding: 3px 10px; font-size: 12px; }
+  button.fb { white-space: nowrap; } button.opt.up.on { border-color: var(--ok); } button.opt.down.on { border-color: var(--bad); }
+  #conn a { color: var(--accent); }
+  #conn ol { padding-left: 20px; margin: 0 0 10px; } #conn li { margin-bottom: 4px; }
+  #conn code { font: 12px var(--mono); }
+  .flist { display: grid; grid-template-columns: 1fr auto auto auto; gap: 4px 14px;
+           font: 13px var(--mono); align-items: center; }
+  .flist a { color: var(--accent); text-decoration: none; } .flist a:hover { text-decoration: underline; }
+  .flist .dim { color: var(--dim); font-size: 12px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+  .thumbs img { max-height: 160px; max-width: 240px; border-radius: 6px; border: 1px solid var(--line); }
+  .crumbs a { color: var(--accent); cursor: pointer; }
+  #login { max-width: 420px; margin: 15vh auto; display: grid; gap: 10px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; }
+                              aside { max-height: 50vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AGENTIC&nbsp;OS</h1>
+  <span class="chip">backend <b id="h-backend">…</b></span>
+  <span class="chip">running <b id="h-running">…</b></span>
+  <span class="chip" id="h-upgrade" hidden style="color:var(--warn)"></span>
+  <span class="chip" id="h-install" hidden style="color:var(--warn)"></span>
+  <span class="chip" id="h-pause" hidden style="color:var(--warn)"></span>
+  <span class="chip">spent <b id="h-spent">…</b></span>
+  <span style="flex:1"></span>
+  <span id="need-bar" hidden style="max-width:45%;font-size:12px;overflow:hidden"></span>
+  <button class="opt" id="files-btn">Files</button>
+  <button class="opt" id="learn-btn">Learned</button>
+  <button class="opt" id="sched-btn">Schedules</button>
+  <button class="opt" id="conn-btn">Settings</button>
+</header>
+
+<div id="learn" class="panel" hidden>
+  <h2>What the agents have learned</h2>
+  <p class="why">After each goal, and whenever you rate one, a reviewer turns what happened
+    into lessons. <b>Active</b> lessons go into agents' instructions, and your preferences go to
+    the council. <b>Candidates</b> wait for a second sign before they're used. Lessons you
+    write or edit are never changed by the reviewer. Lessons can't loosen safety:
+    approvals, budgets and the sandbox don't read them.</p>
+  <div class="card" style="display:grid;gap:8px">
+    <textarea id="l-text" placeholder="Teach them something directly, e.g. 'Always give me the result first, then the details.'"></textarea>
+    <div class="row"><label>kind</label>
+      <select id="l-kind"><option>preference</option><option>practice</option><option>avoid</option></select>
+      <label>for</label>
+      <label><input type="checkbox" class="l-role" value="manager" checked> manager</label>
+      <label><input type="checkbox" class="l-role" value="senior" checked> senior</label>
+      <label><input type="checkbox" class="l-role" value="junior" checked> junior</label>
+      <label><input type="checkbox" class="l-role" value="council"> council</label>
+      <span style="flex:1"></span><button id="l-add">Add lesson</button></div>
+  </div>
+  <div id="l-list"></div>
+</div>
+
+<div id="fpanel" class="panel" hidden>
+  <h2>Files</h2>
+  <p class="why">Everything the agents made lives in the workspace. <b>Open</b> shows a file in a
+    new tab; web pages run there in a sandbox, so they can't reach this dashboard.</p>
+  <div class="crumbs" id="f-crumbs"></div>
+  <div class="card"><div class="flist" id="f-list"></div></div>
+</div>
+
+<div id="sched" class="panel" hidden>
+  <h2>Schedules</h2>
+  <p class="why">A schedule queues a goal by itself at a set time each day, exactly as if you had
+    clicked Run, with its own budget. It goes through the same approvals: a LinkedIn post still
+    waits for your <b>Publish</b> click. If agentd was off at the time, the goal still runs when it
+    starts again, as long as it is still the same day; earlier days are never made up. A schedule never starts while its previous run is still queued or running.</p>
+  <div id="sc-list"></div>
+  <div class="card conn-card">
+    <h3 style="margin-top:0" id="sc-form-title">Add a schedule</h3>
+    <div class="row"><label for="sc-name">name</label>
+      <input id="sc-name" placeholder="Daily LinkedIn post" style="flex:1"></div>
+    <textarea id="sc-goal" rows="4" style="width:100%" placeholder="The goal text the agents get each time"></textarea>
+    <div class="row"><label for="sc-time">time</label><input id="sc-time" type="time" value="09:00">
+      <label for="sc-tz">time zone</label><input id="sc-tz" value="UTC" style="width:170px" placeholder="Europe/Berlin">
+      <label for="sc-budget">budget $</label><input id="sc-budget" type="number" min="0.1" step="0.1" value="2" style="width:80px"></div>
+    <div class="row" id="sc-days"></div>
+    <div class="row"><button id="sc-save">Add schedule</button>
+      <button id="sc-cancel" class="ghost" hidden>Cancel edit</button>
+      <span id="sc-msg" class="why"></span></div>
+  </div>
+</div>
+
+<div id="conn" class="panel" hidden>
+  <h2>Settings and connections</h2>
+  <p class="why">Connect services so agents can use them. Tokens stay on this machine
+    (readable only by agentd), are never shown to the agents or written to logs, and
+    you can remove them any time. LinkedIn tokens last 60 days.</p>
+  <div class="card conn-card">
+    <h3 style="margin-top:0">LinkedIn: read my profile <span id="c-profile" class="st"></span></h3>
+    <p class="why">Lets agents read your own profile, so you don't need a PDF. LinkedIn offers this
+      <b>only if your profile location is in the EU/EEA or Switzerland</b>. Agents can't edit your
+      profile: LinkedIn has no API for that, so they write improvements for you to paste in.</p>
+    <ol class="why">
+      <li>On <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer">LinkedIn Developers → My apps</a>, click <b>Create app</b>. For the company page, pick
+        <b>Member Data Portability (Member) Default Company</b>. Don't create a new page.</li>
+      <li>In the app's <b>Products</b> tab, request <b>Member Data Portability API (Member)</b>.</li>
+      <li>Open <a href="https://www.linkedin.com/developers/tools/oauth/token-generator" target="_blank" rel="noopener noreferrer">OAuth Token Tools</a> → <b>Create token</b>, pick that app and the scope
+        <code>r_dma_portability_self_serve</code>, allow it, and copy the access token.</li>
+    </ol>
+    <div class="row"><input id="t-profile" placeholder="paste the access token" autocomplete="off">
+      <button data-kind="profile" class="c-save">Connect</button>
+      <button data-kind="profile" class="c-del ghost">Remove</button></div>
+  </div>
+  <div class="card conn-card">
+    <h3 style="margin-top:0">LinkedIn: post for me <span id="c-post" class="st"></span></h3>
+    <p class="why">Lets agents publish posts on your feed. <b>Every post is shown to you first and
+      only goes out if you click Publish.</b></p>
+    <ol class="why">
+      <li>On <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer">LinkedIn Developers → My apps</a>, click <b>Create app</b> (it needs a LinkedIn Page you
+        manage).</li>
+      <li>In <b>Products</b>, add <b>Share on LinkedIn</b> and <b>Sign In with LinkedIn using OpenID Connect</b>.</li>
+      <li>In <a href="https://www.linkedin.com/developers/tools/oauth/token-generator" target="_blank" rel="noopener noreferrer">OAuth Token Tools</a> → <b>Create token</b>, pick the app and the scopes
+        <code>openid</code>, <code>profile</code> and <code>w_member_social</code>, then copy the access token.</li>
+    </ol>
+    <div class="row"><input id="t-post" placeholder="paste the access token" autocomplete="off">
+      <button data-kind="post" class="c-save">Connect</button>
+      <button data-kind="post" class="c-del ghost">Remove</button></div>
+  </div>
+  <p id="c-msg" class="why"></p>
+  <div class="card conn-card">
+    <h3 style="margin-top:0">Agents' internet access <span id="c-net" class="st"></span></h3>
+    <p class="why">Agents always have a web browser. This switch is about their <b>shell</b>, where
+      they run commands: with it on, <code>pip install</code>, <code>npm install</code>, <code>curl</code>
+      and <code>git clone</code> work, so they can install tools and test more. The risk: a web page
+      that tricks an agent could get it to send workspace files (including files you attached)
+      somewhere. Your Claude sign-in and connection tokens stay out of reach either way.
+      Applies from the next goal.</p>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-net-on"> Let the agents' shell use the internet</label>
+  </div>
+  <div class="card conn-card" id="par-card">
+    <h3 style="margin-top:0">Goals at the same time</h3>
+    <p class="why">How many goals run at the same time. Each goal keeps its own budget, so total spend
+      can be up to this many budgets at once. Extra goals wait in the queue. A follow-up waits for the goal it
+      continues, and an approved self-upgrade installs only when no goal is running.</p>
+    <label class="row" style="gap:8px">Parallel goals
+      <select id="c-par"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-autoresume"> Resume goals automatically after a Claude usage limit (up to 3 times each, one at a time, same budget)</label>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-liauto"> LinkedIn: publish scheduled posts without asking me</label>
+    <p class="why">Off by default. When on, a LinkedIn post made by a goal that a <b>schedule</b> started (including a schedule's Run now) is published straight away, with no Publish click. Every such post is shown on that goal's page as "auto-published". Goals you start yourself, and everything else, still ask first.</p>
+  </div>
+  <div class="card conn-card" id="self-card">
+    <h3 style="margin-top:0">Self-upgrade <span id="c-self" class="st"></span></h3>
+    <p class="why">Ask the agents for a new feature in Agentic OS itself, and they build it: they
+      change its source (<code>agentic-os/</code> in Files), run its tests, and ask you
+      <b>Install / Don't install</b> with the changes and the full diff. If you aren't here to answer,
+      the tested upgrade waits below for 7 days with its own Install button. An approved upgrade
+      installs when its goal ends. Agentic OS restarts, and puts the old version back by
+      itself if the new one doesn't start. Testing needs the internet switch above.</p>
+    <label class="row" style="gap:8px"><input type="checkbox" id="c-self-on"> Let the agents propose upgrades to Agentic OS</label>
+    <div id="self-hist"></div>
+  </div>
+</div>
+
+<div id="login" hidden>
+  <h2>Connect to agentd</h2>
+  <p style="color:var(--dim)">Paste the token shown on the Agentic OS console (or in
+     <code>.aos/token</code>).</p>
+  <input id="token-in" placeholder="token" autocomplete="off">
+  <button id="token-go">Connect</button>
+</div>
+
+<main id="app" hidden>
+  <aside>
+    <form id="new">
+      <textarea id="goal" placeholder="Give the agents a goal…" required></textarea>
+      <div class="row"><input id="files" type="file" multiple style="padding:4px">
+      </div>
+      <div class="row">
+        <label for="budget">budget $</label>
+        <input id="budget" type="number" min="0.1" step="0.1" value="2" style="width:90px">
+        <span style="flex:1"></span>
+        <button type="submit">Run</button>
+      </div>
+    </form>
+    <div id="claude" hidden>
+      <b>Claude isn't signed in</b>
+      <span class="why">The agents run on your Claude subscription. Sign in once; it's kept.</span>
+      <div id="cl-step1"><button id="cl-start">Sign in to Claude</button></div>
+      <div id="cl-step2" hidden style="display:grid;gap:8px">
+        <span>1. Open this link, sign in and approve:</span>
+        <a id="cl-url" target="_blank" rel="noopener noreferrer"></a>
+        <span>2. Paste the code it shows you:</span>
+        <div class="row"><input id="cl-code" placeholder="code" autocomplete="off">
+          <button id="cl-send">Finish</button></div>
+      </div>
+      <span id="cl-msg" class="why"></span>
+    </div>
+    <div id="goals"></div>
+  </aside>
+  <section id="detail"><div id="d-body"><div class="empty">Select a goal, or give the agents a new one.</div></div>
+    <div id="d-talk"></div></section>
+</main>
+
+<script>
+const HAT_COLORS = {white:"#f0f0f0", red:"#f85149", black:"#111", yellow:"#e3b341",
+                    green:"#3fb950", blue:"#58a6ff"};
+let token = sessionStorage.getItem("aos-token");
+const urlToken = new URLSearchParams(location.search).get("token");
+if (urlToken) { token = urlToken; sessionStorage.setItem("aos-token", token);
+                history.replaceState(null, "", location.pathname); }
+let selected = null, cursor = 0, feedFor = null, events = [];
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {...(opts.headers || {}),
+                                "Authorization": "Bearer " + token,
+                                "Content-Type": "application/json"}});
+  if (r.status === 401) { showLogin(); throw new Error("unauthorized"); }
+  return r.json();
+}
+function showLogin() { document.getElementById("login").hidden = false;
+                       document.getElementById("app").hidden = true; }
+document.getElementById("token-go").onclick = () => {
+  token = document.getElementById("token-in").value.trim();
+  sessionStorage.setItem("aos-token", token); start();
+};
+// Minimal, safe Markdown: everything is escaped first, then a few constructs are
+// turned into tags. Links open in a new tab and must be http(s).
+function md(src) {
+  return String(src ?? "").split("```").map((b, i) => i % 2
+    ? `<pre><code>${esc(b.replace(/^[\w+-]*\n/, ""))}</code></pre>` : mdBlocks(b)).join("");
+}
+function mdInline(t) {
+  return esc(t).replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+}
+function mdBlocks(text) {
+  const out = []; let list = null, para = [], table = [];
+  const flushPara = () => { if (para.length) out.push(`<p>${para.join("<br>")}</p>`); para = []; };
+  const cells = row => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => mdInline(c.trim()));
+  const flushTable = () => { if (!table.length) return;
+    const sep = table.length > 1 && /^\s*\|?[\s:|-]+\|?\s*$/.test(table[1]) && table[1].includes("-");
+    const head = sep ? `<tr>${cells(table[0]).map(c => `<th>${c}</th>`).join("")}</tr>` : "";
+    const body = (sep ? table.slice(2) : table).map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join("")}</tr>`).join("");
+    out.push(`<table>${head}${body}</table>`); table = []; };
+  const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map(x => `<li>${x}</li>`).join("")}</${list.tag}>`); list = null; };
+  for (const line of text.split("\n")) {
+    if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); flushList(); table.push(line); continue; }
+    flushTable();
+    const h = line.match(/^#{1,4}\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/);
+    if (h) { flushPara(); flushList(); out.push(`<h4>${mdInline(h[1])}</h4>`); }
+    else if (ul || ol) { flushPara(); const tag = ul ? "ul" : "ol";
+      if (!list || list.tag !== tag) { flushList(); list = {tag, items: []}; }
+      list.items.push(mdInline((ul || ol)[1])); }
+    else if (!line.trim()) { flushPara(); flushList(); }
+    else { flushList(); para.push(mdInline(line)); }
+  }
+  flushPara(); flushList(); flushTable(); return out.join("");
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ago = t => { if (!t) return ""; const s = Math.round(Date.now()/1000 - t);
+  return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s/60) + "m ago" : s < 86400 ? Math.round(s/3600) + "h ago"
+       : Math.round(s/86400) + "d ago"; };
+
+// A long item shows its first line; click to read it all. Which ones are open is
+// remembered, because the feed re-renders every tick.
+const openItems = new Set();
+function more(key, head, body) {
+  return `<details data-k="${key}" ${openItems.has(key) ? "open" : ""}><summary>${head}</summary>
+    <div class="more">${body}</div></details>`;
+}
+function long(key, prefix, text, cls = "") {
+  const t = String(text ?? "").trim(), flat = t.replace(/\s+/g, " ");
+  const head = `<span class="${cls}">${prefix}${esc(flat.slice(0, 160))}${flat.length > 160 ? "…" : ""}</span>`;
+  return flat.length > 160 || t.includes("\n") ? more(key, head, `<div class="md">${md(t)}</div>`) : head;
+}
+
+function line(e, i) {
+  const who = `<span class="who">${esc(e.pid || "")}</span>`;
+  const short = (v, n = 140) => esc(String(v ?? "").replace(/\s+/g, " ").slice(0, n));
+  switch (e.event) {
+    case "run_start": return `run started · backend ${esc(e.backend)} · budget $${e.budget_usd}`;
+    case "linkedin_post": return e.auto ? `<span class="${e.ok ? "" : "err"}">${who} 📣 LinkedIn post AUTO-PUBLISHED (scheduled goal, setting on) at ${esc(e.at)}: ${e.ok ? "published " + esc(e.post_id) : "FAILED " + esc(e.error)} · text: ${short(e.text, 600)}</span>` : `${who} LinkedIn post published after approval (${esc(e.post_id)})`;
+    case "spawn": return long(i, `${who} spawned as ${esc(e.role)} (${esc(e.model)}) ← ${esc(e.parent || "you")}: `, e.task);
+    case "syscall": { const a = e.args || {}; const arg = a.command || a.url || a.path || a.task || a.query || a.text || a.key || "";
+      return `${who} → ${esc(e.name)} ${short(arg)}`; }
+    case "syscall_err": return `<span class="err">${who} ✗ ${esc(e.name)}: ${short(e.error)}</span>`;
+    case "shell": return `${who}   shell exit ${esc(e.exit)}`;
+    case "parallel": return `${who} running in parallel: ${esc((e.children || []).join(", "))}`;
+    case "verdict": {
+      const scores = Object.entries(e.scores || {}).map(([h, v]) =>
+        `<span class="hat"><i style="background:${HAT_COLORS[h]}"></i>${esc(h)} ${v}</span>`).join("");
+      const changes = (e.required_changes || []).length
+        ? `<div><b>Required changes:</b><ul>${e.required_changes.map(c => `<li>${mdInline(c)}</li>`).join("")}</ul></div>` : "";
+      return more(i, `<span class="verdict">council on ${esc(e.pid)} (round ${e.round ?? 1}): ${esc((e.decision || "").toUpperCase())} — ${esc(String(e.summary || "").replace(/\s+/g, " ").slice(0, 140))}…</span>`,
+        `<div class="md"><p>${mdInline(e.summary || "")}</p>${changes}</div><div class="hats">${scores}</div>`);
+    }
+    case "llm_session": case "llm_call": return `${who}   ${e.event === "llm_session" ? "session" : "call"} done · $${(e.cost_usd ?? 0).toFixed(4)} · total $${(e.spent_usd ?? 0).toFixed(4)}`;
+    case "llm_error": return `<span class="err">${who} model error: ${short(e.error)}</span>`;
+    case "run_end": return `run ended: ${esc(e.status)} · $${e.spent_usd}`;
+    case "cancel": return `<span class="err">cancel requested</span>`;
+    case "message": return long(i, `${who} → ${e.to === "all" ? "board" : esc(e.to)}: `, e.text);
+    case "question": return long(i, `${who} asks you: `, e.text, "verdict");
+    case "answer": return e.answered ? long(i, "you answered: ", e.text, "verdict")
+                                     : `<span class="verdict">no answer in time; the agent decides</span>`;
+    case "memory_recall": return `${who}   recalled from memory: ${esc((e.keys || []).join(", "))}`;
+    case "memory_write": return `${who}   saved to memory: ${esc(e.key)}${e.pinned ? " (pinned)" : ""}`;
+    case "llm_tool_use": return null;  // duplicates "syscall"
+    default: return `${who} ${esc(e.event)} ${short(JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !["ts","event","pid"].includes(k)))))}`;
+  }
+}
+
+function tree(evts, procs, goalStatus) {
+  const nodes = {}, kids = {}, roots = [];
+  for (const e of evts) if (e.event === "spawn") {
+    nodes[e.pid] = {pid: e.pid, role: e.role, model: e.model, parent: e.parent, status: "running"};
+    (e.parent ? (kids[e.parent] ||= []) : roots).push(e.pid);
+  }
+  for (const p of procs || []) if (nodes[p.pid]) Object.assign(nodes[p.pid], p);
+  // A run that died early never wrote its process table: nothing is still running.
+  if (!["running", "queued"].includes(goalStatus))
+    for (const n of Object.values(nodes)) if (n.status === "running") n.status = "stopped";
+  const out = [];
+  const walk = (pid, depth) => { const n = nodes[pid];
+    out.push(`<div>${"&nbsp;&nbsp;&nbsp;".repeat(depth)}${depth ? "└ " : ""}<b>${esc(pid)}</b> ${esc(n.role)} <span class="model">${esc(n.model)}</span> <span class="st ${esc(n.status)}">${esc(n.status)}</span></div>`);
+    for (const k of kids[pid] || []) walk(k, depth + 1); };
+  roots.forEach(r => walk(r, 0));
+  return out.join("") || `<div class="model">no agents yet</div>`;
+}
+
+// 'running' is a list of goal ids; an older agentd sent one id or null.
+function runningIds(s) {
+  const r = s && s.running;
+  return !r ? [] : Array.isArray(r) ? r.map(String) : [String(r)];
+}
+// A UTC ISO time shown in the user's local time and in UTC.
+function whenBoth(iso) {
+  const d = new Date(iso); if (!iso || isNaN(d)) return "";
+  return `${d.toLocaleString()} (${d.toISOString().slice(0, 16).replace("T", " ")} UTC)`;
+}
+const ACTIVE = ["running", "queued", "paused"];
+function shortText(t, n) { t = String(t || "").replace(/\s+/g, " "); return t.length > n ? t.slice(0, n) + "…" : t; }
+async function cancelGoal(id) { await api(`/api/goals/${id}/cancel`, {method: "POST"}); tick(); }
+async function refreshList() {
+  const s = await api("/api/state");
+  const ids = runningIds(s), byId = {};
+  s.goals.forEach(g => byId[g.id] = g);
+  document.getElementById("h-backend").textContent = s.backend;
+  const hr = document.getElementById("h-running");
+  hr.innerHTML = ids.length
+    ? `${ids.length}: ` + ids.map(id => `<a href="#" class="run-link" data-id="${esc(id)}" title="${esc(id)}">${esc(shortText(byId[id] ? byId[id].goal : id, 24))}</a>`).join(" · ")
+    : "idle";
+  hr.querySelectorAll(".run-link").forEach(a => a.onclick = ev => { ev.preventDefault(); select(a.dataset.id); });
+  const up = document.getElementById("h-upgrade");
+  up.hidden = !s.upgrade_pending;
+  if (s.upgrade_pending) up.textContent = `Upgrade waiting for ${(s.waiting_for || ids).length} running goal(s) to finish; new goals wait`;
+  const ins = document.getElementById("h-install");
+  ins.hidden = !s.installing;
+  if (s.installing) ins.textContent = "Installing upgrade — new goals wait for restart";
+  const hp = document.getElementById("h-pause");
+  hp.hidden = !s.queue_paused_until;
+  if (s.queue_paused_until) hp.textContent = `Claude usage limit — queue paused until ${whenBoth(s.queue_paused_until)}, resumes automatically`;
+  document.getElementById("h-spent").textContent = "$" + s.spent_usd.toFixed(2);
+  document.getElementById("claude").hidden = s.backend !== "subscription" || s.claude_signed_in;
+  document.getElementById("goals").innerHTML = s.goals.map(g => `
+    <div class="goal ${g.id === selected ? "sel" : ""}" data-id="${g.id}">
+      <div class="t">${esc(g.goal)}</div>
+      <div class="m"><span class="st ${esc(g.status)}">${esc(g.status)}</span>
+        ${g.schedule ? `<span class="chip" title="queued by schedule ${esc(g.schedule)}">scheduled</span>` : ""}
+        ${g.question ? `<span class="need">needs you</span>` : ""}${g.follow_up ? "↩ " : ""}
+        ${ids.includes(g.id) ? `<span class="st running">running now</span>` : ""}
+        ${esc(g.id)} · $${g.spent_usd.toFixed(2)} · ${ago(g.created)}
+        ${g.status === "paused" && g.resume_at ? `<span class="chip" title="${esc(g.pause_reason || "Claude usage limit")}">resumes ${esc(whenBoth(g.resume_at))}</span>` : ""}
+        ${ACTIVE.includes(g.status) ? `<button class="ghost g-cancel" data-id="${esc(g.id)}">Cancel</button>` : ""}</div>
+    </div>`).join("") || `<div class="empty">No goals yet.</div>`;
+  document.querySelectorAll(".goal").forEach(el => el.onclick = () => select(el.dataset.id));
+  document.querySelectorAll(".g-cancel").forEach(b => b.onclick = ev => {
+    ev.stopPropagation(); b.disabled = true; cancelGoal(b.dataset.id); });
+  // A question from any running goal reaches you here, not only from the goal you have open.
+  const asking = s.goals.filter(g => g.question && g.status === "running");
+  const nb = document.getElementById("need-bar");
+  nb.hidden = !asking.length;
+  nb.innerHTML = asking.map(g => `<a href="#" class="need-link" data-id="${esc(g.id)}"><span class="need">needs you</span> ${esc(shortText(g.goal, 40))}: ${esc(shortText(g.question, 80))}</a>`).join("<br>");
+  nb.querySelectorAll(".need-link").forEach(a => a.onclick = ev => { ev.preventDefault(); select(a.dataset.id); });
+}
+
+async function refreshDetail() {
+  if (!selected) return;
+  if (feedFor !== selected) { feedFor = selected; cursor = 0; events = []; }
+  const [d, ev] = await Promise.all([api(`/api/goals/${selected}`),
+                                     api(`/api/goals/${selected}/events?after=${cursor}`)]);
+  events.push(...ev.events); cursor = ev.next;
+  const c = d.council;
+  const hats = c ? c.critiques.map(h => `<span class="hat"><i style="background:${HAT_COLORS[h.hat]}"></i>${esc(h.hat)} ${h.score}</span>`).join("") : "";
+  const feedEl = document.querySelector(".feed");
+  const atBottom = !feedEl || feedEl.scrollTop + feedEl.clientHeight >= feedEl.scrollHeight - 30;
+  const thread = (d.thread || []).map(t => `<div class="turn"><div class="u">${esc(t.goal)}</div>
+    <details class="a"><summary>${esc((t.answer || t.status).replace(/\s+/g, " ").slice(0, 160))}…</summary>
+      <div class="md">${md(t.answer || "")}</div></details></div>`).join("");
+  document.getElementById("d-body").innerHTML = `
+    ${thread ? `<h3>Conversation so far</h3>${thread}` : ""}
+    <h2>${esc(d.goal)}</h2>
+    <div class="meta"><span class="st ${esc(d.status)}">${esc(d.status)}</span>
+      <span>${esc(d.id)}</span><span>$${d.spent_usd.toFixed(4)} of $${d.budget}</span>
+      ${ACTIVE.includes(d.status) ? `<button class="ghost" id="cancel">Cancel</button>` : ""}</div>
+    ${d.status === "paused" ? `<div class="card" style="color:var(--warn)">Paused: ${esc(d.pause_reason || "Claude usage limit")}${d.resume_at ? `. Resumes automatically at ${esc(whenBoth(d.resume_at))}.` : ". Retrying later (30, 60, then 120 minutes)."}</div>` : ""}
+    ${(d.resume_log || []).length ? `<h3>Usage-limit history</h3><div class="card">${d.resume_log.map(e => `<div>${esc(e.at)} · ${esc(e.event)} · ${esc(e.reason)}</div>`).join("")}</div>` : ""}
+    ${d.error ? `<h3>Error</h3><div class="card" style="color:var(--bad)">${esc(d.error)}</div>` : ""}
+    <h3>Agents</h3><div class="card tree">${tree(events, d.processes, d.status)}</div>
+    ${(d.files || []).length ? `<h3>Files from this goal</h3><div class="card"><div class="flist">${d.files.map(f =>
+      fileRow(d.files_key, f.path, f.path, f.size, f.mtime)).join("")}</div></div>` : ""}
+    ${d.answer ? `<h3>Answer</h3><div class="card md">${md(d.answer)}</div>` : ""}
+    ${(d.learned || []).length ? `<h3>Learned from this goal</h3><div class="card">${d.learned.map(x =>
+      `<div>${esc({add: "New", reinforce: "Confirmed", revise: "Updated", retire: "Retired"}[x.op] || x.op)}: ${esc(x.text)}</div>`).join("")}</div>` : ""}
+    ${c ? `<h3>Council</h3><div class="card"><b>${esc(c.decision.toUpperCase())}</b> — ${mdInline(c.summary)}<div class="hats">${hats}</div></div>` : ""}
+    <h3>Activity</h3><div class="card feed">${events.map((e, i) => line(e, i)).filter(Boolean).map(l => `<div>${l}</div>`).join("") || "waiting…"}</div>`;
+  const cancel = document.getElementById("cancel");
+  if (cancel) cancel.onclick = async () => { cancel.disabled = true;
+    await api(`/api/goals/${selected}/cancel`, {method: "POST"}); tick(); };
+  const f = document.querySelector(".feed"); if (atBottom) f.scrollTop = f.scrollHeight;
+  f.addEventListener("toggle", ev => { const k = +ev.target.dataset.k;
+    ev.target.open ? openItems.add(k) : openItems.delete(k); }, true);
+  renderTalk(d);
+}
+
+// The question / reply box lives outside the part that re-renders every tick, so
+// what you're typing isn't wiped.
+let talkKey = null;
+function renderTalk(d) {
+  const finished = !ACTIVE.includes(d.status);
+  const key = `${d.id}|${d.question || ""}|${finished}|${!!d.continuation_active}|${d.rating}|${d.feedback || ""}`;
+  if (key === talkKey) return; talkKey = key;
+  const el = document.getElementById("d-talk");
+  if (d.question && d.questions && d.questions.length) {
+    const qs = d.questions;
+    el.innerHTML = `<div class="card ask talk"><div><b>${esc(d.asked_by)} asks you:</b></div>
+      ${qs.map((q, i) => `<div class="q"><div class="md">${md(q.question)}</div>
+        ${(q.images || []).length && d.files_key ? `<div class="thumbs">${q.images.map(path =>
+          `<a href="${fileUrl(d.files_key, path)}" target="_blank" rel="noopener noreferrer"><img src="${fileUrl(d.files_key, path)}" alt="${esc(path)}" title="${esc(path)}"></a>`).join("")}</div>` : ""}
+        ${q.options.length ? `<div class="opts">${q.options.map(o =>
+          `<button class="opt" data-q="${i}">${esc(o)}</button>`).join("")}</div>` : ""}
+        <input class="other" data-q="${i}" placeholder="${q.options.length ? "Or type your own answer…" : "Your answer…"}" autocomplete="off"></div>`).join("")}
+      <div class="row"><span style="flex:1"></span><button id="t-go">Send answer</button></div></div>`;
+    const picked = qs.map(() => null);
+    const send = async () => {
+      const answers = qs.map((q, i) => el.querySelector(`.other[data-q="${i}"]`).value.trim() || picked[i] || "");
+      if (answers.every(a => !a)) return;
+      const btn = document.getElementById("t-go"); btn.disabled = true;
+      try { const r = await api(`/api/goals/${d.id}/answer`, {method: "POST", body: JSON.stringify({answers})});
+            if (r.error) throw new Error(r.error); talkKey = null; tick(); }
+      catch (e) { alert(e.message); btn.disabled = false; }
+    };
+    el.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+      const i = +b.dataset.q; picked[i] = b.textContent;
+      el.querySelectorAll(`.opt[data-q="${i}"]`).forEach(x => x.classList.toggle("on", x === b));
+      el.querySelector(`.other[data-q="${i}"]`).value = "";
+      if (qs.length === 1) send();  // one question: a click is the answer
+    });
+    el.querySelectorAll(".other").forEach(x => x.addEventListener("keydown", e => { if (e.key === "Enter") send(); }));
+    document.getElementById("t-go").onclick = send;
+    return;
+  } else if (d.question) {
+    el.innerHTML = `<div class="card ask talk"><div><b>${esc(d.asked_by)} asks you:</b></div>
+      <div class="md">${md(d.question)}</div>
+      <textarea id="t-in" placeholder="Your answer…"></textarea>
+      <div class="row"><span style="flex:1"></span><button id="t-go">Send answer</button></div></div>`;
+    document.getElementById("t-go").onclick = () => talkSend(`/api/goals/${d.id}/answer`,
+      t => ({text: t}), () => {});
+  } else if (finished) {
+    const why = {budget_exceeded: "its budget ran out", cancelled: "it was cancelled",
+                 interrupted: "agentd restarted while it ran", halted: "it was halted",
+                 error: "it hit an error"}[d.status];
+    const resume = why ? `<div class="card ask talk"><div><b>This run stopped early: ${esc(why)}.</b></div>
+      <div class="why">The work so far is kept in the workspace. Continuing starts a new run that
+        gets a progress report (what each agent did, the files written, what the council asked
+        for) and picks up from there.</div>
+      <div class="row"><label for="c-budget">budget $</label>
+        <input id="c-budget" type="number" min="0.1" step="0.5" value="${Math.max(2, Math.ceil(d.budget * 1.5))}" style="width:90px">
+        <span style="flex:1"></span><button id="c-go" ${d.continuation_active ? `disabled title="A continuation is already queued or running"` : ""}>Continue</button></div></div>` : "";
+    el.innerHTML = resume + `<div class="talk"><h3>How was this?</h3>
+      <div class="row"><button class="opt fb up ${d.rating === 1 ? "on" : ""}" data-r="1">👍 Good</button>
+        <button class="opt fb down ${d.rating === -1 ? "on" : ""}" data-r="-1">👎 Not good</button>
+        <input id="fb-c" placeholder="What should they do differently next time? (optional)" value="${esc(d.feedback || "")}" autocomplete="off">
+        <button id="fb-go" class="opt">Send</button></div>
+      <span id="fb-msg" class="why">${d.rating || d.feedback ? "Thanks. The agents learn from this; see Learned." : ""}</span></div>
+    <div class="talk"><h3>Reply</h3>
+      <textarea id="t-in" placeholder="Follow up: ask a question, ask for changes, or build on this. The agents see this conversation."></textarea>
+      <div class="row"><span style="flex:1"></span><button id="t-go">Send</button></div></div>`;
+    document.getElementById("t-go").onclick = () => talkSend("/api/goals",
+      t => ({goal: t, follow_up: d.id, budget: parseFloat(document.getElementById("budget").value)}),
+      g => select(g.id));
+    const cgo = document.getElementById("c-go");
+    if (cgo) cgo.onclick = async () => { cgo.disabled = true;
+      try {
+        const r = await api(`/api/goals/${d.id}/continue`, {method: "POST", body: JSON.stringify(
+          {budget: parseFloat(document.getElementById("c-budget").value)})});
+        if (r.error || r.detail) {
+          const msg = String(r.error || r.detail);
+          alert(msg);
+          // A duplicate (409) stays disabled; any other failure lets you try again.
+          cgo.disabled = /already queued or running/.test(msg);
+        } else select(r.id);
+      } catch (e) { alert("Continue failed: " + (e.message || "network error")); cgo.disabled = false; } };
+    let rating = d.rating || null;
+    const sendFb = async () => {
+      const comment = document.getElementById("fb-c").value.trim();
+      if (!rating && !comment) return;
+      const r = await api(`/api/goals/${d.id}/feedback`, {method: "POST", body: JSON.stringify({rating, comment})});
+      document.getElementById("fb-msg").textContent = r.error || "Thanks. The agents learn from this; see Learned in a minute.";
+    };
+    el.querySelectorAll(".fb").forEach(b => b.onclick = () => { rating = +b.dataset.r;
+      el.querySelectorAll(".fb").forEach(x => x.classList.toggle("on", x === b)); sendFb(); });
+    document.getElementById("fb-go").onclick = sendFb;
+    document.getElementById("fb-c").addEventListener("keydown", e => { if (e.key === "Enter") sendFb(); });
+  } else el.innerHTML = "";
+  const box = document.getElementById("t-in");
+  if (box) box.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) document.getElementById("t-go").click(); });
+}
+async function talkSend(path, body, then) {
+  const box = document.getElementById("t-in"), btn = document.getElementById("t-go");
+  const t = box.value.trim(); if (!t) return;
+  btn.disabled = true;
+  try { const r = await api(path, {method: "POST", body: JSON.stringify(body(t))});
+        if (r.error) throw new Error(r.error);
+        talkKey = null; then(r); tick(); }
+  catch (e) { alert(e.message); btn.disabled = false; }
+}
+
+function select(id) { selected = id; talkKey = null; openItems.clear(); tick(); }
+document.getElementById("new").onsubmit = async ev => {
+  ev.preventDefault();
+  let goal = document.getElementById("goal").value.trim(); if (!goal) return;
+  const picker = document.getElementById("files"), paths = [];
+  for (const file of picker.files) {
+    const r = await fetch(`/api/files?name=${encodeURIComponent(file.name)}`, {method: "POST",
+      body: file, headers: {"Authorization": "Bearer " + token}});
+    const j = await r.json(); if (!r.ok) { alert(`${file.name}: ${j.error}`); return; }
+    paths.push(j.path);
+  }
+  if (paths.length) goal += "\n\nAttached files (in the workspace): " + paths.join(", ");
+  const g = await api("/api/goals", {method: "POST", body: JSON.stringify(
+    {goal, budget: parseFloat(document.getElementById("budget").value)})});
+  document.getElementById("goal").value = ""; picker.value = ""; select(g.id);
+};
+document.getElementById("goal").addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) document.getElementById("new").requestSubmit(); });
+
+function loginView(st) {
+  const msg = document.getElementById("cl-msg");
+  if (st.url) { const a = document.getElementById("cl-url"); a.href = st.url; a.textContent = st.url;
+                document.getElementById("cl-step1").hidden = true;
+                document.getElementById("cl-step2").hidden = false; }
+  if (st.state === "done") { msg.textContent = "Signed in. Give the agents a goal."; tick(); }
+  else msg.textContent = st.error || (st.url ? "" : "Starting…");
+  if (st.state === "failed") { document.getElementById("cl-step1").hidden = false;
+                               document.getElementById("cl-step2").hidden = true; }
+}
+document.getElementById("cl-start").onclick = async () => {
+  const b = document.getElementById("cl-start"); b.disabled = true;
+  document.getElementById("cl-msg").textContent = "Starting…";
+  try { loginView(await api("/api/login", {method: "POST"})); } finally { b.disabled = false; }
+};
+document.getElementById("cl-send").onclick = async () => {
+  const b = document.getElementById("cl-send"), code = document.getElementById("cl-code").value.trim();
+  if (!code) return; b.disabled = true; document.getElementById("cl-msg").textContent = "Checking…";
+  try { const st = await api("/api/login/code", {method: "POST", body: JSON.stringify({code})});
+        if (st.error && !st.url) throw new Error(st.error); loginView(st); }
+  catch (e) { document.getElementById("cl-msg").textContent = e.message; }
+  finally { b.disabled = false; }
+};
+
+// -- panels: connections, learned ---------------------------------------------
+const PANELS = {fpanel: ["files-btn", "Files", () => loadFiles(filesAt)],
+                conn: ["conn-btn", "Settings", () => loadConn()],
+                learn: ["learn-btn", "Learned", () => loadLessons()],
+                sched: ["sched-btn", "Schedules", () => loadSchedules()]};
+function showPanel(name) {
+  for (const [id, [btn, label]] of Object.entries(PANELS)) {
+    document.getElementById(id).hidden = id !== name;
+    document.getElementById(btn).textContent = id === name ? "Back to goals" : label;
+  }
+  document.getElementById("app").hidden = !!name;
+  if (name) PANELS[name][2]();
+}
+for (const [id, [btn]] of Object.entries(PANELS))
+  document.getElementById(btn).onclick = () => showPanel(document.getElementById(id).hidden ? id : null);
+
+// -- files ----------------------------------------------------------------------
+let filesAt = "";
+function fileUrl(key, path) {
+  return `/files/${key}/` + path.split("/").map(encodeURIComponent).join("/");
+}
+function size(n) { return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB"
+                                                            : (n / 1048576).toFixed(1) + " MB"; }
+function fileRow(key, path, label, bytes, mtime) {
+  const u = fileUrl(key, path);
+  return `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>
+    <span class="dim">${size(bytes)}</span><span class="dim">${ago(mtime)}</span>
+    <a href="${u}" download="${esc(path.split("/").pop())}" class="dim">download</a>`;
+}
+async function loadFiles(path) {
+  const r = await api("/api/workspace?path=" + encodeURIComponent(path));
+  if (r.error) { filesAt = ""; if (path) return loadFiles("");
+    document.getElementById("f-list").innerHTML = `<div class="empty">No files yet.</div>`; return; }
+  filesAt = r.path;
+  const bits = r.path ? r.path.split("/") : [];
+  document.getElementById("f-crumbs").innerHTML = [`<a data-p="">workspace</a>`,
+    ...bits.map((b, i) => `<a data-p="${esc(bits.slice(0, i + 1).join("/"))}">${esc(b)}</a>`)].join(" / ");
+  const up = r.path ? `<a data-p="${esc(bits.slice(0, -1).join("/"))}">..</a><span></span><span></span><span></span>` : "";
+  document.getElementById("f-list").innerHTML = up + r.entries.map(e => e.dir
+    ? `<a data-p="${esc(e.path)}">${esc(e.name)}/</a><span></span><span class="dim">${ago(e.mtime)}</span>
+       <a href="${fileUrl(r.key, e.path)}/" target="_blank" rel="noopener noreferrer" class="dim">open as site</a>`
+    : fileRow(r.key, e.path, e.name, e.size, e.mtime)).join("")
+    || (up ? "" : `<div class="empty">No files yet.</div>`);
+  document.querySelectorAll("#fpanel a[data-p]").forEach(a => a.onclick = () => loadFiles(a.dataset.p));
+}
+
+async function loadLessons() {
+  const list = await api("/api/lessons");
+  const el = document.getElementById("l-list");
+  el.innerHTML = list.map(x => `<div class="card lesson ${esc(x.status)}">
+    <div>${esc(x.text)}</div>
+    <div class="meta"><span class="st ${x.status === "active" ? "done" : x.status === "candidate" ? "queued" : "cancelled"}">${esc(x.status)}</span>
+      <span>${esc(x.kind)}</span><span>for ${esc(x.applies_to.join(", "))}</span>
+      <span>${x.by_user ? "written or edited by you" : `seen ${x.evidence}× · from ${esc(x.sources.join(", "))}`}</span>
+      <span style="flex:1"></span>
+      <button class="opt" data-op="edit" data-id="${x.id}">Edit</button>
+      ${x.status === "active" ? `<button class="opt" data-op="retire" data-id="${x.id}">Retire</button>`
+                              : `<button class="opt" data-op="activate" data-id="${x.id}">Activate</button>`}
+      <button class="ghost" data-op="delete" data-id="${x.id}">Delete</button></div>
+    ${x.why && !x.by_user ? `<div class="why">Why: ${esc(x.why)}</div>` : ""}</div>`).join("")
+    || `<div class="empty">Nothing learned yet. Rate a goal with 👍 or 👎, or add a lesson above.</div>`;
+  el.querySelectorAll("button[data-op]").forEach(b => b.onclick = async () => {
+    const op = b.dataset.op, body = {op};
+    if (op === "edit") { const cur = b.closest(".lesson").firstElementChild.textContent;
+      const t = prompt("Edit the lesson:", cur); if (t === null) return; body.text = t; }
+    if (op === "delete" && !confirm("Delete this lesson?")) return;
+    await api(`/api/lessons/${b.dataset.id}`, {method: "POST", body: JSON.stringify(body)});
+    loadLessons();
+  });
+}
+document.getElementById("l-add").onclick = async () => {
+  const t = document.getElementById("l-text").value.trim(); if (!t) return;
+  const roles = [...document.querySelectorAll(".l-role:checked")].map(x => x.value);
+  await api("/api/lessons", {method: "POST", body: JSON.stringify(
+    {text: t, applies_to: roles, kind: document.getElementById("l-kind").value})});
+  document.getElementById("l-text").value = ""; loadLessons();
+};
+function connView(li) {
+  for (const kind of ["profile", "post"]) {
+    const st = li[kind], el = document.getElementById("c-" + kind);
+    el.className = "st " + (st.connected ? "done" : "queued");
+    el.textContent = st.connected ? "connected" + (st.name ? " as " + st.name : "") +
+      (st.expires ? " · until " + new Date(st.expires * 1000).toLocaleDateString() : "") : "not connected";
+  }
+}
+function netView(o) {
+  const el = document.getElementById("c-net");
+  el.className = "st " + (o.shell_network ? "done" : "queued");
+  el.textContent = o.shell_network ? "on" : "off";
+  document.getElementById("c-net-on").checked = !!o.shell_network;
+}
+const SELF_STATUS = {installed: "done", restarting: "running", approved: "queued",
+  awaiting_approval: "running", asking: "running", expired: "cancelled", superseded: "cancelled",
+  rolling_back: "running", rolled_back: "cancelled", declined: "cancelled", failed: "failed",
+  rollback_failed: "failed"};
+function selfView(o, st) {
+  const el = document.getElementById("c-self"), on = document.getElementById("c-self-on");
+  on.checked = !!o.self_upgrade; on.disabled = !st.available;
+  el.className = "st " + (o.self_upgrade && st.available ? "done" : "queued");
+  el.textContent = !st.available ? "only in the installed system" : o.self_upgrade ? "on" : "off";
+  const h = st.history || [];
+  const canRoll = h.some(x => ["installed", "restarting"].includes(x.status) && x.backup);
+  document.getElementById("self-hist").innerHTML = (st.pending ? `<p class="why">An approved upgrade installs when no goal is running.</p>` : "")
+    + (h.length ? `<h4>Upgrades</h4>` + h.map(x => `<div class="lesson"><div><span class="st ${SELF_STATUS[x.status] || "queued"}">${esc(x.status.replace("_", " "))}</span>
+        <span class="dim">${esc(x.id)}</span> ${mdInline(x.summary.split("\n")[0].slice(0, 200))}</div>
+        <div class="why">${(x.changes || []).length} files changed${x.protected && x.protected.length ? " · touched safety-critical code" : ""}${x.note ? " · " + esc(x.note) : ""}
+        ${x.diff ? ` · <a href="#" data-diff="${esc(x.diff)}">diff</a>` : ""}</div>
+        ${x.status === "awaiting_approval" ? `<div class="why">Tests passed. Waiting for you until ${esc(new Date((x.expires || 0) * 1000).toLocaleDateString())}.</div>
+          <div class="row"><span style="flex:1"></span><button class="ghost" data-dismiss="${esc(x.id)}">Don't install</button>
+          <button data-install="${esc(x.id)}">Install</button></div>` : ""}</div>`).join("") : "")
+    + (canRoll ? `<div class="row"><span style="flex:1"></span><button class="ghost" id="self-roll">Roll back the last upgrade</button></div>` : "");
+  document.querySelectorAll("#self-hist a[data-diff]").forEach(a => a.onclick = ev => {
+    ev.preventDefault(); showPanel("fpanel"); loadFiles(a.dataset.diff.split("/").slice(0, -1).join("/")); });
+  document.querySelectorAll("#self-hist button[data-install], #self-hist button[data-dismiss]").forEach(b => b.onclick = async () => {
+    const install = !!b.dataset.install, id = b.dataset.install || b.dataset.dismiss;
+    if (install && !confirm("Install this upgrade? It installs when no goal is running, then Agentic OS restarts.")) return;
+    const r = await api(`/api/self/${encodeURIComponent(id)}/${install ? "install" : "dismiss"}`, {method: "POST"});
+    if (r.error) alert(r.error);
+    loadConn(); });
+  const roll = document.getElementById("self-roll");
+  if (roll) roll.onclick = async () => {
+    if (!confirm("Put back the version before the last upgrade? Agentic OS restarts.")) return;
+    const r = await api("/api/self/rollback", {method: "POST"});
+    alert(r.error || "Rolling back: Agentic OS restarts in a moment."); loadConn(); };
+}
+async function loadConn() {
+  const [c, o, st] = await Promise.all([api("/api/connections"), api("/api/settings"), api("/api/self")]);
+  connView(c.linkedin); netView(o); selfView(o, st);
+  document.getElementById("c-par").value = String(o.max_parallel_goals || 2);
+  document.getElementById("c-autoresume").checked = o.auto_resume_after_usage_limit !== false;
+  document.getElementById("c-liauto").checked = o.linkedin_auto_publish === true;
+}
+document.getElementById("c-liauto").onchange = async ev => {
+  await api("/api/settings", {method: "POST",
+    body: JSON.stringify({linkedin_auto_publish: ev.target.checked})});
+  loadConn();
+};
+document.getElementById("c-self-on").onchange = async ev => {
+  const r = await api("/api/settings", {method: "POST", body: JSON.stringify({self_upgrade: ev.target.checked})});
+  if (r.error) { alert(r.error); }
+  loadConn();
+};
+document.getElementById("c-par").onchange = async ev => {
+  // An integer 1..4, sent as a number (never through the on/off switches).
+  const r = await api("/api/settings", {method: "POST",
+    body: JSON.stringify({max_parallel_goals: parseInt(ev.target.value, 10)})});
+  if (r.error) alert(r.error);
+  loadConn();
+};
+document.getElementById("c-autoresume").onchange = async ev => {
+  await api("/api/settings", {method: "POST",
+    body: JSON.stringify({auto_resume_after_usage_limit: ev.target.checked})});
+  loadConn();
+};
+document.getElementById("c-net-on").onchange = async ev => {
+  await api("/api/settings", {method: "POST", body: JSON.stringify({shell_network: ev.target.checked})});
+  loadConn();
+};
+document.querySelectorAll(".c-save").forEach(b => b.onclick = async () => {
+  const kind = b.dataset.kind, input = document.getElementById("t-" + kind);
+  const msg = document.getElementById("c-msg"); b.disabled = true; msg.textContent = "Checking with LinkedIn…";
+  try { const r = await api("/api/connections/linkedin", {method: "POST",
+          body: JSON.stringify({kind, token: input.value.trim()})});
+        if (r.error) throw new Error(r.error);
+        input.value = ""; msg.textContent = "Connected."; connView(r.linkedin); }
+  catch (e) { msg.textContent = e.message; } finally { b.disabled = false; }
+});
+document.querySelectorAll(".c-del").forEach(b => b.onclick = async () => {
+  const r = await api("/api/connections/linkedin/remove", {method: "POST",
+    body: JSON.stringify({kind: b.dataset.kind})});
+  document.getElementById("c-msg").textContent = "Removed."; connView(r.linkedin);
+});
+
+// -- schedules -----------------------------------------------------------------
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+let editingSchedule = null, schedCache = [], defaultTz = "UTC";
+document.getElementById("sc-days").innerHTML = DAYS.map((d, i) =>
+  `<label style="gap:4px"><input type="checkbox" class="sc-day" value="${i}" checked> ${d}</label>`).join("");
+function fmtWhen(ts) { return ts ? new Date(ts * 1000).toLocaleString() : "never"; }
+function resetSchedForm() {
+  editingSchedule = null;
+  document.getElementById("sc-name").value = ""; document.getElementById("sc-goal").value = "";
+  document.getElementById("sc-time").value = "09:00"; document.getElementById("sc-tz").value = defaultTz;
+  document.getElementById("sc-budget").value = "2";
+  document.querySelectorAll(".sc-day").forEach(c => c.checked = true);
+  document.getElementById("sc-save").textContent = "Add schedule";
+  document.getElementById("sc-form-title").textContent = "Add a schedule";
+  document.getElementById("sc-cancel").hidden = true;
+}
+async function loadSchedules() {
+  const r = await api("/api/schedules");
+  schedCache = r.schedules;
+  if (r.default_timezone && !editingSchedule && !document.getElementById("sc-name").value) {
+    defaultTz = r.default_timezone; document.getElementById("sc-tz").value = defaultTz; }
+  document.getElementById("sc-list").innerHTML = r.schedules.map(s => `
+    <div class="card conn-card">
+      <h3 style="margin-top:0">${esc(s.name)} <span class="st ${s.enabled ? "done" : ""}">${s.enabled ? "on" : "off"}</span></h3>
+      <p class="why">${esc(shortText(s.goal, 300))}</p>
+      <p class="why">${s.days.length === 7 ? "every day" : s.days.map(d => DAYS[d]).join(", ")} at ${esc(s.time)} ${esc(s.timezone)}
+        · budget $${s.budget.toFixed(2)} · next run: <b>${s.enabled ? fmtWhen(s.next_run) : "off"}</b>
+        · last run: ${fmtWhen(s.last_run)}${s.last_error ? ` · <b style="color:#b00">last error: ${esc(s.last_error)}</b>` : ""}${r.busy.includes(s.id) ? " · <b>running or queued now</b>" : ""}</p>
+      <div class="row" data-id="${esc(s.id)}">
+        <button class="sc-run">Run now</button>
+        <button class="ghost sc-toggle">${s.enabled ? "Disable" : "Enable"}</button>
+        <button class="ghost sc-edit">Edit</button>
+        <button class="ghost sc-del">Delete</button></div>
+    </div>`).join("") || `<div class="empty">No schedules yet.</div>`;
+  document.querySelectorAll("#sc-list .row").forEach(row => {
+    const id = row.dataset.id, s = schedCache.find(x => x.id === id);
+    const post = async (path, body) => { const x = await api(path, {method: "POST", body: JSON.stringify(body || {})});
+      document.getElementById("sc-msg").textContent = x.error || ""; if (x.error) alert(x.error); loadSchedules(); };
+    row.querySelector(".sc-run").onclick = () => post(`/api/schedules/${id}/run`);
+    row.querySelector(".sc-toggle").onclick = () => post(`/api/schedules/${id}`, {enabled: !s.enabled});
+    row.querySelector(".sc-del").onclick = () => { if (confirm("Delete this schedule?")) post(`/api/schedules/${id}/delete`); };
+    row.querySelector(".sc-edit").onclick = () => {
+      editingSchedule = id;
+      document.getElementById("sc-name").value = s.name; document.getElementById("sc-goal").value = s.goal;
+      document.getElementById("sc-time").value = s.time; document.getElementById("sc-tz").value = s.timezone;
+      document.getElementById("sc-budget").value = s.budget;
+      document.querySelectorAll(".sc-day").forEach(c => c.checked = s.days.includes(parseInt(c.value, 10)));
+      document.getElementById("sc-save").textContent = "Save changes";
+      document.getElementById("sc-form-title").textContent = "Edit schedule";
+      document.getElementById("sc-cancel").hidden = false;
+      document.getElementById("sc-name").scrollIntoView(); };
+  });
+}
+document.getElementById("sc-cancel").onclick = resetSchedForm;
+document.getElementById("sc-save").onclick = async () => {
+  const body = {name: document.getElementById("sc-name").value, goal: document.getElementById("sc-goal").value,
+    time: document.getElementById("sc-time").value, timezone: document.getElementById("sc-tz").value.trim() || "UTC",
+    budget: parseFloat(document.getElementById("sc-budget").value),
+    days: [...document.querySelectorAll(".sc-day")].filter(c => c.checked).map(c => parseInt(c.value, 10))};
+  const r = await api(editingSchedule ? `/api/schedules/${editingSchedule}` : "/api/schedules",
+                      {method: "POST", body: JSON.stringify(body)});
+  document.getElementById("sc-msg").textContent = r.error || "Saved.";
+  if (!r.error) resetSchedForm();
+  loadSchedules();
+};
+
+let busy = false;
+async function tick() { if (busy) return; busy = true;
+  try { await refreshList(); await refreshDetail(); } catch (e) {} finally { busy = false; } }
+function start() {
+  if (!token) return showLogin();
+  document.getElementById("login").hidden = true;
+  if (Object.keys(PANELS).every(id => document.getElementById(id).hidden))
+    document.getElementById("app").hidden = false;
+  tick(); setInterval(tick, 1500);
+}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+[Unit]
+Description=Agentic OS: fetch the agents' shell and browser images (first boot)
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+ConditionPathExists=!/var/lib/agentic-os/prepared
+
+[Service]
+Type=oneshot
+User=agent
+ExecStart=/opt/agentic-os/bin/aos-prepare
+ExecStartPost=+/usr/bin/touch /var/lib/agentic-os/prepared
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

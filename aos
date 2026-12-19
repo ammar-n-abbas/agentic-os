@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Launcher: runs Agentic OS from the project venv. PYTHONPATH is cleared so that
+# packages from another Python on the machine (e.g. a ROS install) can't break it.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec env -u PYTHONPATH "$HERE/.venv/bin/python" -m agentic_os.cli "$@"

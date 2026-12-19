@@ -1,0 +1,9 @@
+.venv/
+.aos/
+workspace/
+build/
+__pycache__/
+*.egg-info/
+*.pyc
+.pytest_cache/
+.ruff_cache/

@@ -1,0 +1,110 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WalkSim - a biped learns to walk</title>
+<style>
+body{font:14px system-ui,sans-serif;background:#1b1f27;color:#dde;margin:0;padding:10px}
+canvas{background:#e8f1f8;border-radius:6px;display:block;max-width:100%}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0;align-items:center}
+button{padding:6px 12px;border:0;border-radius:4px;background:#3a6ea5;color:#fff;cursor:pointer}
+button.on{background:#2e9d5b} label{display:flex;flex-direction:column;font-size:12px}
+#stats{font-family:monospace;background:#12151b;padding:6px 10px;border-radius:4px;white-space:pre}
+</style></head><body>
+<h3 style="margin:0 0 6px">WalkSim — evolution strategy teaches a 2D biped to walk</h3>
+<canvas id="view" width="900" height="360"></canvas>
+<div class="row">
+ <button id="bStart">Start training</button><button id="bReset">Reset</button>
+ <button id="bWatch">Watch best</button><button id="bSpeed">Speed: realtime</button>
+ <button id="bSave">Save JSON</button><button id="bLoad">Load JSON</button><input type="file" id="file" accept=".json" hidden>
+</div>
+<div class="row">
+ <label>Population <span id="vPop"></span><input id="sPop" type="range" min="8" max="256" step="2" value="128"></label>
+ <label>Mutation sigma <span id="vSig"></span><input id="sSig" type="range" min="0.02" max="0.4" step="0.01" value="0.1"></label>
+ <label>Motor strength <span id="vStr"></span><input id="sStr" type="range" min="0.5" max="1.5" step="0.05" value="1"></label>
+</div>
+<div class="row"><canvas id="chart" width="440" height="150"></canvas><div id="stats"></div></div>
+<div id="err" style="display:none;background:#7a1f1f;color:#fff;padding:6px 10px;border-radius:4px;margin:6px 0"></div>
+<p style="font-size:12px;color:#99a">Chart: green = best of generation, blue = population average, orange = best ever (fitness). Watch best pauses training while the viewer replays the best walker.</p>
+<script src="sim.js"></script>
+<script>
+const S = WalkSim, $ = id => document.getElementById(id), KEY = 'walksim.best.v2';
+const view = $('view'), cx = view.getContext('2d'), ch = $('chart'), cc = ch.getContext('2d');
+let tr, running = false, fast = false, viewer = null, camX = 0, acc = 0, last = performance.now(), watchOnly = false;
+function showErr(m) { const e = $('err'); e.textContent = m; e.style.display = m ? 'block' : 'none'; }
+function validate(j) {   // returns error string or null
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return 'Not a policy object';
+  if (!Array.isArray(j.theta)) return 'Missing theta array';
+  for (const [k, v] of [['nin', S.NIN], ['nh', S.NH], ['nout', S.NOUT]]) if (j[k] != null && j[k] !== v) return k + ' is ' + j[k] + ', expected ' + v;
+  if (j.theta.length !== S.NP) return 'theta has ' + j.theta.length + ' values, expected ' + S.NP;
+  if (!j.theta.every(v => typeof v === 'number' && Number.isFinite(v))) return 'theta contains non-numeric or non-finite values';
+  for (const k of ['fitness', 'distance', 'gen']) if (j[k] != null && !(typeof j[k] === 'number' && Number.isFinite(j[k]))) return k + ' is not a finite number';
+  if (j.gen != null && (!Number.isInteger(j.gen) || j.gen < 0)) return 'gen is not a non-negative integer';
+  return null;
+}
+function params() { return { pop: +$('sPop').value, sigma: +$('sSig').value, strength: +$('sStr').value }; }
+function newTrainer(theta) { const p = params(); tr = new S.Trainer({ seed: (Math.random() * 1e9) | 0, theta, ...p }); viewer = null; }
+function syncLabels() { $('vPop').textContent = $('sPop').value; $('vSig').textContent = $('sSig').value; $('vStr').textContent = $('sStr').value; }
+function rescoreBest() {   // stored best was scored at an old strength: re-run its episode at the current one
+  if (!isFinite(tr.best.fit)) return; const r = S.evaluate(tr.best.th, tr.strength); tr.best.fit = r.fit; tr.best.dist = r.dist; viewer = null; save();
+}
+function applyParams() { syncLabels(); const p = params(); const changed = tr.strength !== p.strength; tr.pop = p.pop; tr.sigma = p.sigma; tr.strength = p.strength; if (changed) { rescoreBest(); updateStats(); } }
+['sPop', 'sSig', 'sStr'].forEach(i => $(i).oninput = applyParams);
+function save() { try { localStorage.setItem(KEY, JSON.stringify(tr.toJSON())); } catch (e) {} }
+function adopt(j) {
+  const bad = validate(j); if (bad) { showErr('Rejected policy: ' + bad); return false; }
+  showErr('');
+  newTrainer(j.theta); tr.best = { fit: j.fitness ?? -Infinity, dist: j.distance || 0, th: Float64Array.from(j.theta) }; tr.gen = j.gen || 0; applyParams(); return true;
+}
+$('bStart').onclick = () => { running = !running; watchOnly = false; $('bStart').textContent = running ? 'Pause training' : 'Start training'; $('bStart').classList.toggle('on', running); };
+$('bReset').onclick = () => { newTrainer(); applyParams(); try { localStorage.removeItem(KEY); } catch (e) {} showErr(''); draw(); };
+$('bWatch').onclick = () => { running = false; $('bStart').textContent = 'Start training'; $('bStart').classList.remove('on'); viewer = null; };
+$('bSpeed').onclick = () => { fast = !fast; $('bSpeed').textContent = fast ? 'Speed: fast training' : 'Speed: realtime'; $('bSpeed').classList.toggle('on', fast); };
+$('bSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(tr.toJSON())], { type: 'application/json' })); a.download = 'walker-gen' + tr.gen + '.json'; a.click(); };
+$('bLoad').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { let j; try { j = JSON.parse(t); } catch (err) { showErr('Rejected file: invalid JSON (' + err.message + ')'); return; } adopt(j); }, err => showErr('Could not read file: ' + err.message)); e.target.value = ''; };
+
+function drawChart() {
+  const W = ch.width, H = ch.height, h = tr.history; cc.fillStyle = '#12151b'; cc.fillRect(0, 0, W, H);
+  if (h.length < 2) { cc.fillStyle = '#99a'; cc.fillText('fitness per generation', 10, 20); return; }
+  let lo = Infinity, hi = -Infinity; for (const p of h) { lo = Math.min(lo, p.avg, p.best); hi = Math.max(hi, p.best, p.bestEver); }
+  if (hi - lo < 1) hi = lo + 1;
+  const X = i => 30 + (W - 40) * i / (h.length - 1), Y = v => H - 15 - (H - 30) * (v - lo) / (hi - lo);
+  cc.fillStyle = '#99a'; cc.fillText(hi.toFixed(1), 2, 12); cc.fillText(lo.toFixed(1), 2, H - 4);
+  [['best', '#4c4'], ['avg', '#59f'], ['bestEver', '#f93']].forEach(([k, c]) => { cc.strokeStyle = c; cc.beginPath(); h.forEach((p, i) => i ? cc.lineTo(X(i), Y(p[k])) : cc.moveTo(X(i), Y(p[k]))); cc.stroke(); });
+}
+function updateStats() {
+  const l = tr.history[tr.history.length - 1] || { best: 0, avg: 0, dist: 0 };
+  $('stats').textContent = `generation   ${tr.gen}\nbest fitness ${l.best.toFixed(2)} (this gen)\navg fitness  ${l.avg.toFixed(2)}\nbest ever    ${isFinite(tr.best.fit) ? tr.best.fit.toFixed(2) : '-'}\nbest distance ${tr.best.dist.toFixed(2)} m (ever)\nviewer       ${viewer ? viewer.w.B[0].x.toFixed(1) + ' m, t=' + viewer.w.t.toFixed(1) + 's' : '-'}\nwalkers/gen  ${tr.pop}`;
+}
+const PX = 90;
+function draw() {
+  const W = view.width, H = view.height, gy = H - 50; cx.clearRect(0, 0, W, H);
+  const w = viewer && viewer.w; if (w) camX += (w.B[0].x - 2 - camX) * 0.1;
+  const sx = x => (x - camX) * PX, sy = y => gy - y * PX;
+  cx.fillStyle = '#8a6d4b'; cx.fillRect(0, gy, W, H - gy);
+  cx.fillStyle = '#fff'; cx.font = '12px sans-serif'; cx.strokeStyle = '#fff';
+  for (let m = Math.floor(camX); m < camX + W / PX + 1; m++) { const x = sx(m); cx.beginPath(); cx.moveTo(x, gy); cx.lineTo(x, gy + (m % 5 ? 8 : 16)); cx.stroke(); if (m % 2 === 0) cx.fillText(m + ' m', x - 10, gy + 30); }
+  if (!w) return;
+  const order = [3, 4, 0, 1, 2], cols = ['#334', '#8a3', '#a44', '#a44', '#a44'];
+  const col = { 0: '#3a6ea5', 1: '#c55', 2: '#e88', 3: '#363', 4: '#7b7' };
+  cx.lineCap = 'round';
+  for (const i of order) { const b = w.B[i], a = [b.x + (-b.len / 2) * Math.sin(b.a), b.y - (-b.len / 2) * Math.cos(b.a)], z = [b.x + (b.len / 2) * Math.sin(b.a), b.y - (b.len / 2) * Math.cos(b.a)];
+    cx.strokeStyle = col[i]; cx.lineWidth = i === 0 ? 22 : i % 2 ? 14 : 10; cx.beginPath(); cx.moveTo(sx(a[0]), sy(a[1])); cx.lineTo(sx(z[0]), sy(z[1])); cx.stroke(); }
+  const hd = w.head(); cx.fillStyle = '#fc9'; cx.beginPath(); cx.arc(sx(hd[0]), sy(hd[1]) - 8, 13, 0, 7); cx.fill();
+}
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (running && tr.tick(fast ? 45 : 5)) { updateStats(); drawChart(); save(); }
+  const th = isFinite(tr.best.fit) ? tr.best.th : null;
+  if (th) {
+    if (!viewer || viewer.done) { if (viewer && viewer.done && viewer.hold-- > 0) { } else { viewer = S.makeEpisode(th, tr.strength); viewer.hold = 30; } }
+    else { acc += dt; while (acc >= S.DT && !viewer.done) { S.stepEpisode(viewer); acc -= S.DT; } acc = Math.min(acc, S.DT); }
+  }
+  draw(); if (now % 10 < 4 || !running) updateStats(); requestAnimationFrame(frame);
+}
+newTrainer(); applyParams();
+try {   // autosave: never show the red banner; if invalid, drop it and warn once
+  const raw = localStorage.getItem(KEY);
+  if (raw) { let j = null, why; try { j = JSON.parse(raw); why = validate(j); } catch (e) { why = 'invalid JSON'; }
+    if (why) { localStorage.removeItem(KEY); console.warn('WalkSim: ignored and removed invalid autosave (' + why + ')'); } else adopt(j); }
+} catch (e) { /* localStorage unavailable */ }
+drawChart(); requestAnimationFrame(frame);
+</script></body></html>

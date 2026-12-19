@@ -1,0 +1,28 @@
+[project]
+name = "agentic-os"
+version = "0.1.0"
+description = "A kernel for hierarchies of Claude agents, with a Six Thinking Hats critic council"
+requires-python = ">=3.10"
+dependencies = ["anthropic>=2.18", "pydantic>=2", "claude-agent-sdk>=0.2.190"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+aos = "agentic_os.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["agentic_os"]
+
+# The project files the VM needs to improve itself (selfupgrade.py): they install
+# under <venv>/share/agentic-os and seed the editable copy in the workspace.
+[tool.setuptools.data-files]
+"share/agentic-os" = ["pyproject.toml", "README.md"]
+"share/agentic-os/tests" = ["tests/*.py"]
+
+[tool.setuptools.package-data]
+agentic_os = ["*.json", "ui/*", "runtime_image/*", "web_image/*", "desktop_image/*"]

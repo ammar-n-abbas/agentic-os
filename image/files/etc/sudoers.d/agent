@@ -1,0 +1,3 @@
+# The person at the console administers the machine. (The agents themselves never
+# get a host shell: their commands run in containers.)
+agent ALL=(ALL) NOPASSWD:ALL
