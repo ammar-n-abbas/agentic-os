@@ -264,10 +264,6 @@ def _confirm_host_desktop() -> bool:
     return input("Type 'yes' to continue: ").strip().lower() == "yes"
 
 
-if __name__ == "__main__":
-    sys.exit(main())
-
-
 def _ask_in_terminal(pid: str, question: str, questions: list | None = None) -> str | None:
     print(f"\n[{pid} asks] {question}", flush=True)
     try:
@@ -284,3 +280,7 @@ def _connectors():
     from .connectors import LinkedIn, Secrets
     path = Path(".aos") / "connections.json"
     return LinkedIn(Secrets(path)) if path.exists() else None
+
+
+if __name__ == "__main__":
+    sys.exit(main())

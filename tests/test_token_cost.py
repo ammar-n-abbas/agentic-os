@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shlex
+import sys
 from types import SimpleNamespace as NS
 
 from agentic_os import introspect
@@ -206,7 +208,8 @@ def test_exit0_output_over_12k_keeps_failed_and_traceback(tmp_path):
 def test_host_mode_stderr_survives(tmp_path):
     k = _kernel(tmp_path, shell_output_chars=1000, shell_mode="host",
                 shell_requires_approval=False)
-    cmd = ("python -c \"import sys; print('x'*200000); "
+    # sys.executable, not "python": macOS and many Linux distros have only python3.
+    cmd = (f"{shlex.quote(sys.executable)} -c \"import sys; print('x'*200000); "
            "sys.stderr.write('Traceback: stderr text kept\\nAssertionError: bad\\n'); sys.exit(2)\"")
     res = k.sys_run_shell(NS(pid="s1", shell_cmds=[]), cmd, "main")
     assert res.startswith("exit=2")
