@@ -46,9 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--parallel", type=int, default=4,
                      help="max sibling agents at once (1 disables delegate_parallel)")
     run.add_argument("--no-final-review", action="store_true")
-    run.add_argument("--backend", choices=["api", "subscription"], default="api",
+    run.add_argument("--backend", choices=["api", "subscription", "openai"], default="api",
                      help="api: Console API credits. subscription: your Claude plan via "
-                          "the Claude Agent SDK (personal use only)")
+                          "the Claude Agent SDK (personal use only). openai: OpenAI API "
+                          "credits (OPENAI_API_KEY)")
     run.add_argument("-q", "--quiet", action="store_true", help="don't stream the audit log")
 
     log = sub.add_parser("log", help="show the audit log")
@@ -62,7 +63,8 @@ def main(argv: list[str] | None = None) -> int:
     dmn.add_argument("--host", default="127.0.0.1",
                      help="address to serve on (0.0.0.0 = reachable from the LAN)")
     dmn.add_argument("--port", type=int, default=7878)
-    dmn.add_argument("--backend", choices=["api", "subscription"], default="subscription")
+    dmn.add_argument("--backend", choices=["api", "subscription", "openai"],
+                     default="subscription")
     dmn.add_argument("--budget", type=float, default=2.00, help="default USD cap per goal")
     dmn.add_argument("--desktop", choices=["off", "docker"], default="off")
     dmn.add_argument("--no-web", action="store_true")
@@ -205,6 +207,12 @@ def main(argv: list[str] | None = None) -> int:
               "using it.")
 
     client = default_client() if args.backend == "api" else None
+    oai = None  # the openai module, for its exception types
+    if args.backend == "openai":
+        client, oai, err = _openai_client()
+        if err:
+            print(err, file=sys.stderr)
+            return 2
     kernel = Kernel(client, settings, echo=not args.quiet, backend=args.backend,
                     desktop=desktop, web=not args.no_web,
                     ask=_ask_in_terminal if sys.stdin.isatty() else None,
@@ -230,6 +238,18 @@ def main(argv: list[str] | None = None) -> int:
         print("Couldn't reach the Claude API. Check your network connection.", file=sys.stderr)
         return 3
     except Exception as e:
+        if oai is not None and isinstance(e, oai.AuthenticationError):
+            print("OpenAI rejected the API key. Check OPENAI_API_KEY.", file=sys.stderr)
+            return 2
+        if oai is not None and isinstance(e, oai.APIStatusError):
+            print(f"OpenAI API error {e.status_code}: {e.message}\n"
+                  f"(spent before the error: ${kernel.backend.spent_usd:.4f}; see `aos log`)",
+                  file=sys.stderr)
+            return 3
+        if oai is not None and isinstance(e, oai.APIConnectionError):
+            print("Couldn't reach the OpenAI API. Check your network connection.",
+                  file=sys.stderr)
+            return 3
         if args.backend != "subscription" or not type(e).__module__.startswith("claude_agent_sdk"):
             raise
         print(f"Claude Agent SDK error ({type(e).__name__}): {e}\n"
@@ -271,6 +291,20 @@ def _ask_in_terminal(pid: str, question: str, questions: list | None = None) -> 
     except EOFError:
         return None
     return answer or None
+
+
+def _openai_client():
+    """(client, openai module, None), or (None, None, message) when it can't be made."""
+    try:
+        import openai
+    except ImportError:
+        return None, None, ("--backend openai needs the openai package: "
+                            "pip install 'agentic-os[openai]'")
+    from .openai_backend import default_openai_client
+    try:
+        return default_openai_client(), openai, None
+    except openai.OpenAIError:
+        return None, None, "No OpenAI API key found. Set OPENAI_API_KEY, then run again."
 
 
 def _connectors():
