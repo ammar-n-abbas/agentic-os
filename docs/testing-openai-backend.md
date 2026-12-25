@@ -3,8 +3,8 @@
 `--backend openai` (`agentic_os/openai_backend.py`) runs Agentic OS's agents and
 council on OpenAI models through the Responses API. It was written from OpenAI's
 documentation and is covered by offline tests (`tests/test_openai_backend.py`),
-including one round trip through the real `openai` SDK with only HTTP faked. **It has
-not yet been run against the real API.** This guide is for doing that.
+including one round trip through the real `openai` SDK with only HTTP faked. See the
+[live test results](openai-backend-test-results.md) for the recorded validation.
 
 Total cost if everything works: about **$2.50** of OpenAI API credits.
 
@@ -155,7 +155,8 @@ and `prompt_cache_key` (unclear points 3 and 4).
 ./aos run "List the files in the workspace, then write hello.txt containing 'hi' and \
 read it back to confirm." --backend openai --budget 0.25 --no-web --no-final-review
 ```
-**Pass if:** `workspace/hello.txt` contains `hi`; the summary shows several `llm_call`s
+**Pass if:** `hello.txt` in the workspace contains `hi`. The agent may create it in a
+topic folder, such as `workspace/hello/hello.txt`. The summary shows several `llm_call`s
 for the same agent with no `llm_error` between them; the second and later calls show
 `cached` > 0 (prompt caching works). This checks strict function schemas and replaying
 reasoning and function-call items (unclear points 1 and 2). A 400 on the second call
