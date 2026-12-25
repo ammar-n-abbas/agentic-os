@@ -107,7 +107,10 @@ def d(tmp_path):
 
 
 def add(d, now, **kw):
-    raw = dict(name="Daily", goal="post something", time="09:00", budget=1.5)
+    # Explicit UTC: without it the schedule takes the machine's time zone, and the
+    # expected times below (built with utc()) only hold on a UTC machine.
+    raw = dict(name="Daily", goal="post something", time="09:00", budget=1.5,
+               timezone="UTC")
     raw.update(kw)
     return d.schedules.add(raw, now=now)
 
@@ -132,7 +135,7 @@ def test_once_per_slot(d):
 
 def test_restart_does_not_repeat_and_catches_up(tmp_path):
     d1 = Daemon(tmp_path, backend="api", kernel_factory=lambda *_: None)
-    s = d1.schedules.add(dict(name="n", goal="g", time="09:00"), now=utc(2026, 12, 9, 12))
+    s = d1.schedules.add(dict(name="n", goal="g", time="09:00", timezone="UTC"), now=utc(2026, 12, 9, 12))
     assert len(d1.check_schedules(utc(2026, 12, 10, 9, 0, 5))) == 1
     d2 = Daemon(tmp_path, backend="api", kernel_factory=lambda *_: None)  # restart
     assert d2.schedules.items[s.id].last_slot == utc(2026, 12, 10, 9)
@@ -143,10 +146,10 @@ def test_restart_does_not_repeat_and_catches_up(tmp_path):
     # Down at 09:00 on the 11th, back at 11:00: runs once. Back at 16:00 the same day: still runs once; the next day's 09:00 slot is separate.
     assert len(d2.check_schedules(utc(2026, 12, 11, 11))) == 1
     d3 = Daemon(tmp_path / "other", backend="api", kernel_factory=lambda *_: None)
-    d3.schedules.add(dict(name="n", goal="g", time="09:00"), now=utc(2026, 12, 9, 12))
+    d3.schedules.add(dict(name="n", goal="g", time="09:00", timezone="UTC"), now=utc(2026, 12, 9, 12))
     assert len(d3.check_schedules(utc(2026, 12, 11, 16))) == 1
     d4 = Daemon(tmp_path / "other4", backend="api", kernel_factory=lambda *_: None)
-    d4.schedules.add(dict(name="n", goal="g", time="09:00"), now=utc(2026, 12, 9, 12))
+    d4.schedules.add(dict(name="n", goal="g", time="09:00", timezone="UTC"), now=utc(2026, 12, 9, 12))
     assert d4.check_schedules(utc(2026, 12, 12, 0, 30)) == []  # missed the 11th: never backfilled
     s3 = d3.schedules.all()[0]
     assert s3.last_slot == utc(2026, 12, 11, 9)  # skipped slot is marked handled
@@ -375,7 +378,7 @@ def test_scheduled_goal_uses_normal_submit(d, monkeypatch):
 
 def test_multi_day_downtime_fires_once_total(tmp_path):
     d = Daemon(tmp_path, backend="api", kernel_factory=lambda *_: None)
-    d.schedules.add(dict(name="n", goal="g", time="09:00"), now=utc(2026, 12, 5, 12))
+    d.schedules.add(dict(name="n", goal="g", time="09:00", timezone="UTC"), now=utc(2026, 12, 5, 12))
     first = d.check_schedules(utc(2026, 12, 10, 10))  # daemon was down 5 days, back at 10:00 same day as a slot
     assert len(first) == 1
     for g in d.goals.values():
