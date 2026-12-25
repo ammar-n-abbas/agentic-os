@@ -6,7 +6,8 @@ requires-python = ">=3.10"
 dependencies = ["anthropic>=2.18", "pydantic>=2", "claude-agent-sdk>=0.2.190"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "openai>=3.76"]
+openai = ["openai>=3.76"]
 
 [project.scripts]
 aos = "agentic_os.cli:main"
