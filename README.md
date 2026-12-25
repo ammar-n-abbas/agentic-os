@@ -4,6 +4,9 @@ A kernel for hierarchies of Claude agents. Agents are processes. They act only t
 syscalls that the kernel permission-checks, logs, and charges to a budget. Work
 passes through a **Six Thinking Hats critic council** before anyone accepts it.
 
+Start with the [user guide](docs/user-guide.md) to see when to use Agentic OS and
+walk through a first goal from setup to independent verification.
+
 <p align="center"><img src="examples/walksim/media/walksim-walking.gif" alt="A 2D biped walking, trained by evolution strategy in the browser" width="640"></p>
 
 **Demo: the agent team built [WalkSim](examples/walksim/)**, a browser app in which a 2D biped
