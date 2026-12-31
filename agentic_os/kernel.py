@@ -590,7 +590,7 @@ class Kernel:
             if parent:
                 parent.children.append(pid)
             self.bus.joined(pid)
-        self.audit.log("spawn", pid=pid, role=role, model=TIERS[role].model,
+        self.audit.log("spawn", pid=pid, role=role, model=self._model_for(role),
                        parent=proc.parent, task=task[:4000])
         return proc
 
@@ -678,9 +678,18 @@ class Kernel:
             "changed, and anything left undone or uncertain."
         )
 
+    def _model_for(self, role: str) -> str:
+        """The model the backend runs for `role` (test doubles may not define it)."""
+        model_for = getattr(self.backend, "model_for", None)
+        return model_for(role) if model_for else TIERS[role].model
+
     def _make_backend(self, name: str, client: Any) -> Backend:
         if name == "api":
             return ApiBackend(client, self.limits.max_cost_usd, self.audit)
+        if name == "openai":
+            from .openai_backend import OpenAIBackend, default_openai_client
+            return OpenAIBackend(client if client is not None else default_openai_client(),
+                                 self.limits.max_cost_usd, self.audit)
         if name == "subscription":
             from .subscription import SubscriptionBackend
             return SubscriptionBackend(self.limits.max_cost_usd, self.audit)
@@ -1613,7 +1622,7 @@ class Kernel:
             "spent_usd": round(self.backend.spent_usd, 4),
             "pause_reason": pause,
             "processes": [
-                {"pid": p.pid, "role": p.role, "model": TIERS[p.role].model,
+                {"pid": p.pid, "role": p.role, "model": self._model_for(p.role),
                  "parent": p.parent, "status": p.status, "turns": p.turns,
                  "files": sorted(p.files_written), "task": p.task[:1000],
                  "report": p.report[-3000:], "verdict": p.verdict}

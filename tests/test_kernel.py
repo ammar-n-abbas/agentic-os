@@ -161,6 +161,9 @@ def test_junior_cannot_delegate(settings, tmp_path):
 
 import shutil
 import subprocess
+import sys
+import tempfile
+from pathlib import Path
 import threading
 import time
 
@@ -235,11 +238,27 @@ def _docker_ok():
 
 
 @pytest.fixture
-def shell_kernel(settings, tmp_path):
+def docker_tmp(tmp_path):
+    """A temp dir the container can mount. On macOS, Colima and other Lima-based Docker
+    setups share only the home folder with their VM, not pytest's /var/folders tmp_path
+    (Docker then mounts an empty root-owned dir: 'Permission denied')."""
+    if sys.platform != "darwin":
+        yield tmp_path
+        return
+    d = Path(tempfile.mkdtemp(prefix="aos-test-", dir=Path.home()))
+    try:
+        yield d
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.fixture
+def shell_kernel(settings, docker_tmp):
+    settings.workspace = str(docker_tmp / "ws")  # the folder the container mounts
     settings.limits.runtime_image = "python:3.12-slim"  # has bash; no build needed
     settings.limits.shell_requires_approval = None  # default: no approval in container
     settings.limits.shell_timeout_s = 5
-    k = make_kernel(FakeClient({}, []), settings, tmp_path,
+    k = make_kernel(FakeClient({}, []), settings, docker_tmp,
                     approve=lambda _: pytest.fail("container shell should not ask"))
     yield k
     k.runtime.shutdown()
@@ -252,19 +271,19 @@ def sh(k, proc, command, session="main"):
 
 
 @pytest.mark.skipif(not _docker_ok(), reason="docker or python:3.12-slim not available")
-def test_shell_isolation(shell_kernel, tmp_path):
+def test_shell_isolation(shell_kernel, docker_tmp):
     k = shell_kernel
     s = k.spawn("senior", "t", k.spawn("manager", "g", None))
 
     out = sh(k, s, "echo hi > made.txt && cat made.txt")
     assert out.startswith("exit=0") and "hi" in out
-    assert (tmp_path / "ws" / "made.txt").read_text() == "hi\n"
-    assert (tmp_path / "ws" / "made.txt").stat().st_uid == os.getuid()
+    assert (docker_tmp / "ws" / "made.txt").read_text() == "hi\n"
+    assert (docker_tmp / "ws" / "made.txt").stat().st_uid == os.getuid()
 
     net = "python -c \"import socket; socket.create_connection(('1.1.1.1', 53), 3)\""
     assert not sh(k, s, net).startswith("exit=0")  # no network
     assert "READONLY" in sh(k, s, "touch /etc/x 2>/dev/null || echo READONLY")
-    assert "NOHOST" in sh(k, s, f"ls {tmp_path} 2>/dev/null || echo NOHOST")
+    assert "NOHOST" in sh(k, s, f"ls {docker_tmp} 2>/dev/null || echo NOHOST")
     assert "EPERM" in sh(k, s, "unshare -U true 2>/dev/null || echo EPERM")  # seccomp
 
 

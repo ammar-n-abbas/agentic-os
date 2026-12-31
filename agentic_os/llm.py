@@ -57,6 +57,10 @@ class Backend:
         self._lock = threading.Lock()
         self.cancelled = threading.Event()  # set by Kernel.cancel()
 
+    def model_for(self, role: str) -> str:
+        """The model this backend runs for a role (shown in spawn logs and `aos ps`)."""
+        return TIERS[role].model
+
     def note_role(self, pid: str, role: str) -> None:
         self.__dict__.setdefault("_roles", {})[pid] = role
 

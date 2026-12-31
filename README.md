@@ -4,6 +4,9 @@ A kernel for hierarchies of Claude agents. Agents are processes. They act only t
 syscalls that the kernel permission-checks, logs, and charges to a budget. Work
 passes through a **Six Thinking Hats critic council** before anyone accepts it.
 
+Start with the [user guide](docs/user-guide.md) to see when to use Agentic OS and
+walk through a first goal from setup to independent verification.
+
 <p align="center"><img src="examples/walksim/media/walksim-walking.gif" alt="A 2D biped walking, trained by evolution strategy in the browser" width="640"></p>
 
 **Demo: the agent team built [WalkSim](examples/walksim/)**, a browser app in which a 2D biped
@@ -100,7 +103,7 @@ login (`claude`, then `/login`) or an API key. See below.
 
 ## Run it
 
-There are two backends. Both use the same kernel, permissions, council and audit log.
+There are two Claude backends, and an OpenAI one (below). All use the same kernel, permissions, council and audit log.
 
 | | `--backend api` (default) | `--backend subscription` |
 |---|---|---|
@@ -121,6 +124,25 @@ ant auth login        # or: export ANTHROPIC_API_KEY=...
 ./aos ps              # the process table from the last run
 ./aos log -n 50       # the audit trail
 ```
+
+### On OpenAI models (`--backend openai`)
+
+```bash
+.venv/bin/pip install -e '.[openai]'
+export OPENAI_API_KEY=...
+./aos run "Write a CSV-to-JSON CLI with tests" --backend openai --budget 1.00
+```
+
+The same three roles run on OpenAI models (`OPENAI_TIERS` in `config.py`): the manager
+on `gpt-6.3-astra`, seniors on `gpt-6.2-sol`, juniors on `gpt-6-luna`. It works like
+`--backend api`: the kernel runs the tool loop itself, so every tool call is still a
+permission-checked, budgeted, audited syscall, and the model is offered only the kernel's
+own tools as function tools (none of OpenAI's built-in tools). Requests use the Responses
+API statelessly (`store=false`): each agent's conversation, including encrypted reasoning
+items, is kept by the kernel and replayed. Costs are computed from the token counts at
+the prices in `OPENAI_TIERS`; check them against OpenAI's pricing page when changing a
+model. Billed to OpenAI API credits. `aos daemon --backend openai` works the same way.
+Code: `openai_backend.py`.
 
 In subscription mode, Claude Code's built-in tools are switched off (`tools=[]`), your
 `~/.claude` settings and CLAUDE.md files aren't loaded (`setting_sources=[]`), and anything

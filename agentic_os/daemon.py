@@ -523,6 +523,9 @@ class Daemon:
         if self.backend == "subscription":
             from .subscription import SubscriptionBackend
             return SubscriptionBackend(0.15, audit)
+        if self.backend == "openai":
+            from .openai_backend import OpenAIBackend, default_openai_client
+            return OpenAIBackend(default_openai_client(), 0.15, audit)
         from .llm import ApiBackend
         return ApiBackend(self.make_client() if self.make_client else None, 0.15, audit)
 

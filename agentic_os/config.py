@@ -31,6 +31,29 @@ TIERS: dict[str, Tier] = {
     "junior": Tier("junior", "claude-haiku-5-5", "low", 0.10, 0.50, False, "haiku"),
 }
 
+
+@dataclass(frozen=True)
+class OpenAITier:
+    """A model tier for the OpenAI backend (--backend openai)."""
+
+    name: str
+    model: str
+    effort: str  # reasoning.effort: none | low | medium | high | xhigh | max (per model)
+    input_price: float  # USD per 1M uncached input tokens
+    cached_input_price: float  # USD per 1M cache-read input tokens
+    cache_write_price: float  # USD per 1M cache-write tokens (30-minute TTL)
+    output_price: float  # USD per 1M output tokens (reasoning tokens included)
+
+
+# The same three roles on OpenAI models. Standard-tier prices for requests up to 272K
+# input tokens (developers.openai.com/api/docs/pricing, read 2026-12-24); the backend
+# applies the long-context rates above that. Check the page when changing a model.
+OPENAI_TIERS: dict[str, OpenAITier] = {
+    "manager": OpenAITier("manager", "gpt-6.3-astra", "high", 8.00, 0.40, 10.00, 40.00),
+    "senior": OpenAITier("senior", "gpt-6.2-sol", "medium", 2.00, 0.10, 2.50, 10.00),
+    "junior": OpenAITier("junior", "gpt-6-luna", "low", 0.10, 0.01, 0.125, 0.50),
+}
+
 # Capabilities ("syscall permissions") granted to each role. The kernel checks
 # these on every tool call; a tool an agent lacks is never even offered to it.
 CAPABILITIES: dict[str, set[str]] = {
